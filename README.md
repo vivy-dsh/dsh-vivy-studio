@@ -30,7 +30,7 @@ pins. No other plugin from that repository is installed here.
 
   A header is drawn as a panel row rather than a caption — the group's mark (the heart
   for `心核`, an open-end wrench for `工具`), the caption, then the disclosure at the
-  row's trailing edge, on the shell's own 36px box — so it reads as a peer of `插件` and
+  row's trailing edge, on the shell's own row box — so it reads as a peer of `插件` and
   `自动化任务` instead of a title wedged between them. Its caption stays in the
   interface face in every skin: the display hand is for things that are *set*
   (the wordmark, the badge, the title and its marks), not for a row a reader picks from. Panel rows are
@@ -201,8 +201,11 @@ unpinned panel moves the number), `上下文洞察` alone in `VIVY工具`, the r
 rows unmarked and still visible while a group is shut, the members hidden and
 `aria-expanded="false"` and the state stored while shut — with the other group
 left open, since each keeps its own key — the headers stepping out in
-the rail with the members keeping the shell's own 36px row, 0px indent and 18px
-glyph, and the shut state coming back after a reload. The cozy layer is measured
+the rail with the members keeping the shell's own geometry and an 18px glyph, and
+the shut state coming back after a reload. Member depth is compared against a
+resident row's own glyph inset rather than a remembered pixel count, because the
+shell now wraps every panel in a `panelEntry` that already spends one row padding.
+The cozy layer is measured
 rather than assumed: that the
 lettering subset is inlined and that no build placeholder survives into the
 served sheet, that the face actually decodes and draws its own glyphs (two

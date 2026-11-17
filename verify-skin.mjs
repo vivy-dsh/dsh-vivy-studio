@@ -222,11 +222,22 @@ const GROUP_KEYS = { core: 'dsh.vivy.sidebar.core.v1', tools: 'dsh.vivy.sidebar.
 const GROUP_IDS = ['core', 'tools']
 const groupProbe = () => page.evaluate((keys) => {
   const nav = document.querySelector('nav[class*="panelList"]')
-  const name = (el) => (el.getAttribute('aria-label') || '').trim()
-  const KEEP = /^(插件|plugins|自动化任务|automation( tasks)?|相遇|更多|more)$/i
+  /* Since DSH 0.2.2 a panel is a `panelEntry` wrapper holding the row button
+     and its unpin button; earlier builds rendered the row button bare. Reading
+     the row through either shape is what lets this probe fail for the skin's
+     reasons instead of the shell's. */
+  const button = (el) => el.className.includes('panelRow') ? el : el.querySelector('[class*="panelRow"]')
+  const name = (el) => (button(el)?.getAttribute('aria-label') || '').trim()
+  const KEEP = /^(插件|plugins|自动化任务|automation( tasks)?|相遇|日常|更多|more)$/i
   const shown = (el) => el !== null && getComputedStyle(el).display !== 'none'
-  const rows = nav === null ? [] : [...nav.querySelectorAll(':scope > button')].filter((el) => el.className.includes('panelRow'))
+  const rows = nav === null ? [] : [...nav.children].filter((el) => button(el) !== null)
   const resident = rows.filter((row) => KEEP.test(name(row)))
+  /* Both insets are measured from the nav's own left edge, so the comparison
+     holds whether the row is wrapped or bare. */
+  const glyphInset = (row) => {
+    const glyph = row?.querySelector('svg')
+    return glyph == null || nav === null ? null : Math.round(glyph.getBoundingClientRect().left - nav.getBoundingClientRect().left)
+  }
   const heads = [...document.querySelectorAll('[data-diva-head]')]
   const groups = Object.keys(keys).map((id) => {
     const head = heads.find((candidate) => candidate.dataset.divaHead === id) ?? null
@@ -238,6 +249,7 @@ const groupProbe = () => page.evaluate((keys) => {
     const memberStyle = member === null ? null : getComputedStyle(member)
     const headBox = head === null ? null : head.getBoundingClientRect()
     const rowBox = rows[0] === undefined ? null : rows[0].getBoundingClientRect()
+    const firstRow = rows[0] ?? null
     return {
       headCount: heads.filter((candidate) => candidate.dataset.divaHead === id).length,
       label: label === null ? null : label.textContent.trim(),
@@ -251,8 +263,13 @@ const groupProbe = () => page.evaluate((keys) => {
       headAboveMembers: head !== null && members.length > 0 && head.nextElementSibling === members[0],
       headHeight: headBox === null ? null : Math.round(headBox.height),
       rowHeight: rowBox === null ? null : Math.round(rowBox.height),
-      headPad: head === null ? null : getComputedStyle(head).padding,
-      rowPad: rows[0] === undefined ? null : getComputedStyle(rows[0]).padding,
+      /* The wide row reserves 38px on the right for its unpin control, which a
+         header has none of, so the comparable sides are the leading and the
+         vertical ones; the trailing edge is checked by the chevron's inset. */
+      headPadLeft: head === null ? null : getComputedStyle(head).paddingLeft,
+      headPadTop: head === null ? null : getComputedStyle(head).paddingTop,
+      rowPadLeft: firstRow === null ? null : getComputedStyle(button(firstRow)).paddingLeft,
+      rowPadTop: firstRow === null ? null : getComputedStyle(button(firstRow)).paddingTop,
       headChildren: head === null ? null : [...head.children].map((el) => el.className?.baseVal ?? el.className),
       glyphW: glyph === null ? null : Math.round(glyph.getBoundingClientRect().width),
       chevronW: chevron === null ? null : Math.round(chevron.getBoundingClientRect().width),
@@ -262,11 +279,13 @@ const groupProbe = () => page.evaluate((keys) => {
         : glyph.getBoundingClientRect().right <= label.getBoundingClientRect().left
         && label.getBoundingClientRect().right <= chevron.getBoundingClientRect().left,
       memberDisplay: member === null ? null : memberStyle.display,
-      memberIndent: member === null ? null : memberStyle.paddingLeft,
+      memberInset: glyphInset(member),
       memberWidth: member === null ? null : Math.round(member.getBoundingClientRect().width),
       memberGlyph: member === null ? null : Math.round(member.querySelector('svg')?.getBoundingClientRect().width ?? 0),
       memberShadow: member === null ? null : memberStyle.boxShadow,
-      memberBorderLeft: member === null ? null : memberStyle.borderLeftWidth,
+      /* The wrapper's paint border is transparent in the shell's own sheet and
+         only becomes a visible rule if this skin paints it. */
+      memberBorderLeft: member === null ? null : `${memberStyle.borderLeftWidth} ${memberStyle.borderLeftStyle} ${memberStyle.borderLeftColor}`,
     }
   })
   const stored = {}
@@ -278,6 +297,7 @@ const groupProbe = () => page.evaluate((keys) => {
     residentLabels: resident.map(name),
     residentShown: resident.every(shown),
     residentMarked: rows.filter((row) => row.classList.contains('diva-core-row') && KEEP.test(name(row))).length,
+    residentInset: resident.length === 0 ? null : glyphInset(resident[0]),
     residentsAboveHead: heads.length > 0 && resident.every((row) => (heads[0].compareDocumentPosition(row) & 4) === 0),
     groups,
     stored,
@@ -301,16 +321,25 @@ check('groups: each header sits directly above its members', coreOpen.headAboveM
 check('groups: 工具 holds 上下文洞察', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
 check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
 check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights/i.test(label)), coreOpen.memberLabels.join(', '))
-check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|相遇|更多|more/i.test(label)), start.residentLabels.join(', '))
+check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|相遇|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */
 check('groups: every resident row sits above the first group', start.residentsAboveHead, `${start.residentLabels.join(', ')} above ${start.residentsAboveHead}`)
 for (const [id, group] of [['core', coreOpen], ['tools', toolsOpen]]) {
-  check(`${id}: the header is a panel row, not a caption`, group.headHeight === group.rowHeight && group.headPad === group.rowPad && group.headHeight >= 32, `${group.headHeight}px vs ${group.rowHeight}px row, pad ${group.headPad} vs ${group.rowPad}`)
+  check(`${id}: the header is a panel row, not a caption`, group.headHeight === group.rowHeight && group.headHeight >= 32 && group.headPadLeft === group.rowPadLeft && group.headPadTop === group.rowPadTop, `${group.headHeight}px vs ${group.rowHeight}px row, pad ${group.headPadTop}/${group.headPadLeft} vs ${group.rowPadTop}/${group.rowPadLeft}`)
   check(`${id}: the header reads glyph, caption, disclosure — right —`, group.headChildren?.length === 3 && /heart|tools-glyph/.test(group.headChildren[0]) && /label/.test(group.headChildren[1]) && /chevron/.test(group.headChildren[2]) && group.labelBetween === true, (group.headChildren ?? []).join(' / '))
-  check(`${id}: the two glyphs frame the caption at the row's edges`, group.glyphW === 16 && group.chevronW === 16 && group.glyphLeftGap === 8 && group.chevronRightGap === 8, `glyph ${group.glyphW}px at +${group.glyphLeftGap}, chevron ${group.chevronW}px at -${group.chevronRightGap}`)
-  check(`${id}: wide members are indented under the row`, group.memberIndent === '22px' && group.memberWidth > 100, `${group.memberIndent} in a ${group.memberWidth}px row`)
-  check(`${id}: nothing is drawn down the members' left edge`, group.memberShadow === 'none' && group.memberBorderLeft === '0px', `${group.memberShadow} / border-left ${group.memberBorderLeft}`)
+  /* The header is a peer of the rows around it, so its mark has to start where
+     theirs do rather than at a number this file remembers: the shell moved its
+     row padding in 0.2.2, and the header tracks it through the same custom
+     properties. The disclosure closes at the same inset on the far edge. */
+  check(`${id}: the two glyphs frame the caption at the row's edges`, group.glyphW === 16 && group.chevronW === 16 && group.glyphLeftGap !== null && group.glyphLeftGap === start.residentInset && group.chevronRightGap === group.glyphLeftGap, `glyph ${group.glyphW}px at +${group.glyphLeftGap}, chevron ${group.chevronW}px at -${group.chevronRightGap}, resident row at +${start.residentInset}`)
+  /* The member is one step deeper than the flat rows above it: the wrapper's
+     indent plus the row button's own padding adds up to two row paddings from
+     the nav's edge, where a flat row's glyph sits at one. Comparing insets
+     measured from the same edge keeps the check true whether or not the shell
+     still wraps its rows. */
+  check(`${id}: wide members are indented under the row`, group.memberInset !== null && start.residentInset !== null && group.memberInset > start.residentInset && group.memberWidth > 100, `member glyph ${group.memberInset}px vs resident ${start.residentInset}px from the nav edge, in a ${group.memberWidth}px row`)
+  check(`${id}: nothing is drawn down the members' left edge`, group.memberShadow === 'none' && /transparent$|rgba\(0, 0, 0, 0\)$/.test(group.memberBorderLeft), `${group.memberShadow} / border-left ${group.memberBorderLeft}`)
 }
 await page.screenshot({ path: `${OUT}/groups-open.png`, fullPage: true })
 
@@ -345,7 +374,10 @@ const collapsed = await probe()
 check('rail: gem replaces the fish when collapsed', collapsed.railGem.includes('data:image/svg+xml'), collapsed.railGem)
 const railGroups = await groupProbe()
 check('rail: both headers step out, the members stay', railGroups.groups.every((group) => group.rail === 'true' && group.headDisplay === 'none' && group.memberDisplay !== 'none'), `rail ${railGroups.groups.map((group) => group.rail).join('/')} / headers ${railGroups.groups.map((group) => group.headDisplay).join('/')} / members ${railGroups.groups.map((group) => group.memberDisplay).join('/')}`)
-check('rail: members keep the rail geometry the shell gives them', railGroups.groups.every((group) => group.memberWidth === 36 && group.memberIndent === '0px' && group.memberGlyph > 0), railGroups.groups.map((group) => `${group.memberWidth}px row, ${group.memberIndent} indent, ${group.memberGlyph}px glyph`).join(' | '))
+/* The rail has no indent of ours: the member glyph sits exactly where a
+   resident row's does, which is how "the members keep the shell's geometry"
+   is measurable now that the row is wrapped. */
+check('rail: members keep the rail geometry the shell gives them', railGroups.groups.every((group) => group.memberWidth === 36 && group.memberInset !== null && group.memberInset === railGroups.residentInset && group.memberGlyph > 0), railGroups.groups.map((group) => `${group.memberWidth}px row, ${group.memberInset}px inset vs resident ${railGroups.residentInset}px, ${group.memberGlyph}px glyph`).join(' | '))
 await page.screenshot({ path: `${OUT}/03-diva-rail.png`, fullPage: true })
 
 /* Dark scheme. */

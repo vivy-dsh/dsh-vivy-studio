@@ -80,12 +80,20 @@
     }
   }
 
-  /* The shell's own rows, in the order it renders them. A header is a button as
-     well, so it is told apart by the module class and never listed here. */
-  const rowsOf = (nav) =>
-    [...nav.querySelectorAll(":scope > button")].filter((row) => row.className.includes("panelRow"))
+  /* The shell's own rows, in the order it renders them. Since DSH 0.2.2 every
+     panel is a `panelEntry` wrapper — the row button plus its unpin button —
+     instead of the bare row button earlier builds rendered, and More sits in the
+     Menu's own anchor span. So a row is a direct child of the nav that either is
+     a panel row or contains one, and the accessible name is read off that row
+     button: the wrapper holds a second, unrelated `aria-label` on the unpin
+     control, which would otherwise name the row "取消固定 插件". A header is a
+     button as well, matches neither test, and is never listed here. */
+  const rowButtonOf = (el) =>
+    el.className.includes("panelRow") ? el : el.querySelector('[class*="panelRow"]')
 
-  const nameOf = (row) => (row.getAttribute("aria-label") || "").trim()
+  const rowsOf = (nav) => [...nav.children].filter((el) => rowButtonOf(el) !== null)
+
+  const nameOf = (row) => (rowButtonOf(row)?.getAttribute("aria-label") || "").trim()
 
   const membersOf = (rows) => {
     const members = rows.filter((row) => !KEEP.test(nameOf(row)))

@@ -983,22 +983,29 @@ html[data-dsh-skin="diva"] [data-chat-running] [class*="runningDivider"] {
    groups are chrome, and chrome stays in the interface face in every skin.
    --------------------------------------------------------------------------- */
 
-/* The header is a panel row, not a caption: the shell's own rows are 36px tall
-   on 7px/8px of padding, so each group reads as their peer — 插件, 自动化任务,
-   VIVY心核, VIVY工具 sit in one column and the members hang under their own
-   header. Spelling the geometry out (instead of leaning on `.panelRow`, a hashed
-   module class) keeps the row intact if the shell renames its own. */
+/* The header is a panel row, not a caption, so each group reads as their peer —
+   插件, 自动化任务, VIVY心核, VIVY工具 sit in one column and the members hang
+   under their own header. Since DSH 0.2.2 a panel row is 32px tall on a 3px
+   paint border plus 5px of padding, so the header spells that geometry out
+   through the shell's own custom properties (inherited from the sidebar root)
+   and lands its glyph on the same 12px from the nav's edge as the rows around
+   it. The fallbacks are today's values, so a shell that renames them costs the
+   alignment its tuning but not the row its box. Leaning on `.panelRow` instead
+   is not an option: it is a hashed module class the shell renames whenever it
+   likes. */
 .diva-core-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsh-sidebar-label-gap, 6px);
   box-sizing: border-box;
-  margin: 0 2px;
-  padding: 7px 8px;
-  min-height: 36px;
+  margin: 0;
+  padding: 5px calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px));
+  min-height: 32px;
   border: 0;
+  border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;
   border-radius: var(--dsw-radius-md);
   background: transparent;
+  background-clip: padding-box;
   color: var(--dsw-alias-label-primary);
   font: inherit;
   line-height: 22px;
@@ -1060,9 +1067,15 @@ html[data-dsh-skin="diva"] [data-chat-running] [class*="runningDivider"] {
    children without anything drawn down their left edge: an inset rule turned
    every member into a boxed tab that belonged to nothing, and the indent alone
    already says who they hang under. Scoped to the wide layout so the rail's own
-   36px geometry is never overridden. */
+   32px geometry is never overridden.
+
+   Since DSH 0.2.2 a member is the shell's `panelEntry` wrapper, and the button
+   inside it already puts the glyph one row padding (12px) from the nav's edge.
+   The indent is therefore only the rest of the 22px this rule has always named,
+   so member glyphs land at that depth whatever the shell's row padding becomes
+   instead of drifting a second step in. */
 [data-diva-rail="false"] > .diva-core-row {
-  padding-left: 22px;
+  padding-left: calc(22px - var(--dsh-sidebar-row-padding, 12px));
 }
 
 /* display:none, not visibility:hidden: a shut group should leave the tab order
