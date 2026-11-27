@@ -51,7 +51,7 @@
   /* The rows of `VIVY工具`, by accessible name — the panel label localises, so
      both interface languages are named. Everything else that is not a resident
      row is a `心核` member. */
-  const TOOL = /^(上下文洞察|context insights)$/i
+  const TOOL = /^(上下文洞察|context insights|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors)$/i
   /* Wide is 228px of nav, the rail is 36px. The nav's own box is what gets
      measured because a member row of a shut group is display:none, and a
      display:none row measures 0px — which reads exactly like the rail. */
