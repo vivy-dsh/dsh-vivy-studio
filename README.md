@@ -16,7 +16,8 @@ pins. No other plugin from that repository is installed here.
   keeps the `"<session> — "` prefix.
 - Sidebar grouping: every global panel except `插件`, `自动化任务`, `相遇` and `日常` is folded under
   one of two group headers (`sidebar-core.js`) — **VIVY心核** holds the product panels,
-  **VIVY工具** holds the utility ones (`上下文洞察` / `Context Insights` today). The list slot
+  **VIVY工具** holds the utility ones (`上下文洞察` / `Context Insights`, `个人助手` / `assistant`
+  today). The list slot
   hands over a flat, order-sorted list and its contract has no group field, so the
   headers are inserted into the nav React already owns; the membership is read off each
   row's `aria-label` on every pass rather than pinned to a count, the resident rows are
