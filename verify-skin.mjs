@@ -381,9 +381,9 @@ const start = await groupProbe()
 const [coreOpen, toolsOpen] = start.groups
 check('groups: one header each, reading the product names', start.heads === 2 && coreOpen.headCount === 1 && toolsOpen.headCount === 1 && coreOpen.label === 'VIVY心核' && toolsOpen.label === 'VIVY工具', `${start.heads} header(s) labelled ${coreOpen.label} / ${toolsOpen.label}`)
 check('groups: each header sits directly above its members', coreOpen.headAboveMembers && toolsOpen.headAboveMembers && coreOpen.expanded === 'true' && toolsOpen.expanded === 'true' && coreOpen.state === 'expanded' && toolsOpen.state === 'expanded', `core ${coreOpen.headAboveMembers}/${coreOpen.state}, tools ${toolsOpen.headAboveMembers}/${toolsOpen.state}`)
-check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|小组件|widgets/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
+check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
 check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
-check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|小组件|widgets/i.test(label)), coreOpen.memberLabels.join(', '))
+check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), coreOpen.memberLabels.join(', '))
 check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|相遇|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */
@@ -458,7 +458,7 @@ check('rail: no card is on screen until a folder is opened', railPopBefore === n
 await page.locator('[data-diva-head="core"]').click()
 await page.waitForTimeout(400)
 const corePop = await popProbe()
-check('rail: opening 心核 shows its members beside the column', corePop !== null && corePop.labels.length === railGroups.groups[0].members && corePop.labels.every((label) => !/上下文洞察|context insights|小组件|widgets/i.test(label)), corePop === null ? 'no card' : `${corePop.labels.length} item(s): ${corePop.labels.join(', ')}`)
+check('rail: opening 心核 shows its members beside the column', corePop !== null && corePop.labels.length === railGroups.groups[0].members && corePop.labels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), corePop === null ? 'no card' : `${corePop.labels.length} item(s): ${corePop.labels.join(', ')}`)
 /* The card is anchored to the folder's own right edge plus a gap, so "beside the
    rail" is a relationship between two measured boxes, not a remembered pixel:
    it starts after the folder ends, and it stays inside the window. */
@@ -470,7 +470,7 @@ await page.screenshot({ path: `${OUT}/05-rail-core-card.png`, fullPage: true })
 await page.locator('[data-diva-head="tools"]').click()
 await page.waitForTimeout(400)
 const toolsPop = await popProbe()
-check('rail: opening 工具 moves the card instead of stacking a second one', toolsPop !== null && toolsPop.heading === 'VIVY工具' && toolsPop.labels.length > 0 && toolsPop.labels.every((label) => /上下文洞察|context insights|小组件|widgets/i.test(label)), toolsPop === null ? 'no card' : `${toolsPop.heading}: ${toolsPop.labels.join(', ')}`)
+check('rail: opening 工具 moves the card instead of stacking a second one', toolsPop !== null && toolsPop.heading === 'VIVY工具' && toolsPop.labels.length > 0 && toolsPop.labels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), toolsPop === null ? 'no card' : `${toolsPop.heading}: ${toolsPop.labels.join(', ')}`)
 check('rail: only one card can be open', (await page.evaluate(() => document.querySelectorAll('.diva-core-pop').length)) === 1, 'more than one card')
 await page.screenshot({ path: `${OUT}/06-rail-tools-card.png`, fullPage: true })
 

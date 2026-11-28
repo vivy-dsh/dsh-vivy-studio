@@ -9,7 +9,7 @@
   globalThis.__DIVA_SIDEBAR_CORE__ = true
 
   /* The two VIVY groups in the sidebar's global-panel list: `VIVY心核` holds the
-     product panels, `VIVY工具` the utility ones (上下文洞察 and 小组件 today).
+     product panels, `VIVY工具` the utility ones (上下文洞察 / 个人助手 / 技能与连接器 today).
 
      The shell has no concept of a panel group — `sidebar.panellist` hands over a
      flat, order-sorted list and the slot contract carries no group field — so
@@ -68,12 +68,16 @@
   const TAIL = /^(更多|more)$/i
   /* The rows of `VIVY工具`, by accessible name — the panel label localises, so
      both interface languages are named. Everything else that is not a resident
-     row is a `心核` member. `小组件` and `上下文洞察` are tools (a board you fill,
-     a usage view), not character-facing product panels; `个人助手` and
-     `技能与连接器` came in with the upstream assistant/connectors bundles and
-     belong with them. The list is a union of both sides on purpose — either
-     side adding a tool must not drop the other's. */
-  const TOOL = /^(上下文洞察|context insights|小组件|widgets|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors)$/i
+     row is a `心核` member. `上下文洞察` stays a tool (a usage view), not a
+     character-facing product panel; `个人助手` and `技能与连接器` came in with the
+     upstream assistant/connectors bundles and belong with them.
+
+     `小组件` used to be here. It was removed on 2026-11-29: the owner decided the
+     widget board is not a DIVA built-in after all — it is going to land through
+     PENS instead. Its label is deliberately **not** left in the allow-list: an
+     allow-list entry for a panel that no longer exists is an invitation for
+     someone to wire it back without revisiting that decision. */
+  const TOOL = /^(上下文洞察|context insights|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors)$/i
   /* Wide is 228px of nav, the rail is 36px. The nav's own box is what gets
      measured because a member row of a shut group is display:none, and a
      display:none row measures 0px — which reads exactly like the rail. */
