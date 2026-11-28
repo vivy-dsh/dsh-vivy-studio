@@ -76,6 +76,18 @@ page.on('pageerror', (error) => { pageErrors.push(String(error)) })
 await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60_000 })
 await page.waitForTimeout(4000)
 
+/* A profile with no credentials and no acknowledged welcome notice opens a
+   modal, and its mask sits over the whole page and eats the first click — every
+   sidebar check below would then report a click timeout instead of what it
+   measured. Whichever it is, it carries a close button; the shell's own name for
+   it is the reliable hook, and the dialog's subject is not what this script
+   verifies. Closing it once here beats working around it at each click. */
+for (const label of ['关闭', 'Close', '继续', 'Continue']) {
+  const close = page.locator(`[role="dialog"] button[aria-label="${label}"], [role="presentation"] button[aria-label="${label}"]`)
+  if (await close.count() > 0) { await close.first().click({ force: true }).catch(() => {}); break }
+}
+await page.waitForTimeout(600)
+
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail })
@@ -138,7 +150,10 @@ await page.evaluate(() => {
    revision it already hides the chip. */
 const bare = await probe()
 
-/* Inject exactly as the plugin does: style + script at the top of <body>. */
+/* Inject exactly as the plugin does: style + script at the top of <body>. The
+   live page has already run this script once, so this is the second copy — which
+   is exactly what the rail checks below want: the script's own single-instance
+   guard must make the re-run harmless, and the group state must keep working. */
 await page.evaluate(([css, js]) => {
   const style = document.createElement('style')
   style.setAttribute('data-plugin', 'dsh-vivy-studio')
@@ -282,6 +297,15 @@ const groupProbe = () => page.evaluate((keys) => {
       memberInset: glyphInset(member),
       memberWidth: member === null ? null : Math.round(member.getBoundingClientRect().width),
       memberGlyph: member === null ? null : Math.round(member.querySelector('svg')?.getBoundingClientRect().width ?? 0),
+      /* The rail's folder: the shell's 36px control, its mark centred, and the
+         caption and wide disclosure out of a box that cannot hold them. */
+      headWidth: headBox === null ? null : Math.round(headBox.width),
+      headLabelDisplay: head === null ? null : getComputedStyle(head.querySelector('.diva-core-label')).display,
+      headChevronDisplay: head === null ? null : getComputedStyle(head.querySelector('.diva-core-chevron')).display,
+      glyphCentred: (glyph === null || headBox === null) ? null
+        : Math.abs((glyph.getBoundingClientRect().left + glyph.getBoundingClientRect().right) / 2 - (headBox.left + headBox.right) / 2) <= 1.5,
+      haspopup: head?.getAttribute('aria-haspopup') ?? null,
+      controls: head?.getAttribute('aria-controls') ?? null,
       memberShadow: member === null ? null : memberStyle.boxShadow,
       /* The wrapper's paint border is transparent in the shell's own sheet and
          only becomes a visible rule if this skin paints it. */
@@ -298,11 +322,50 @@ const groupProbe = () => page.evaluate((keys) => {
     residentShown: resident.every(shown),
     residentMarked: rows.filter((row) => row.classList.contains('diva-core-row') && KEEP.test(name(row))).length,
     residentInset: resident.length === 0 ? null : glyphInset(resident[0]),
-    residentsAboveHead: heads.length > 0 && resident.every((row) => (heads[0].compareDocumentPosition(row) & 4) === 0),
+    /* A resident row must not be stranded *between* group members: the groups
+       are contiguous runs, so a resident row has members either entirely after
+       it (`日常` at order -5, `插件`, the moved-in `自动化任务`) or entirely
+       before it (`更多`, the launcher that closes the list). Both counts above
+       zero means a member ended up on the wrong side of it. */
+    residentsUnsplit: resident.every((row) => {
+      const before = rows.filter((other) => other.classList.contains('diva-core-row') && (row.compareDocumentPosition(other) & 4) !== 0).length
+      const after = rows.filter((other) => other.classList.contains('diva-core-row') && (other.compareDocumentPosition(row) & 4) !== 0).length
+      return before === 0 || after === 0
+    }),
     groups,
     stored,
   }
 }, GROUP_KEYS)
+
+/* The rail card, read the way a reader meets it: is it on screen, does it list
+   the group's own panels, and is it beside the rail rather than over the
+   conversation. A missing card returns null so a failed check reads as "no
+   card" instead of throwing on a property of null. */
+const popProbe = () => page.evaluate(() => {
+  const pop = document.getElementById('diva-group-pop')
+  if (pop === null) return null
+  const style = getComputedStyle(pop)
+  const box = pop.getBoundingClientRect()
+  return {
+    heading: pop.querySelector('.diva-core-pop-head')?.textContent?.trim() ?? null,
+    labels: [...pop.querySelectorAll('.diva-core-pop-label')].map((el) => el.textContent.trim()),
+    items: pop.querySelectorAll('.diva-core-pop-item').length,
+    left: Math.round(box.left),
+    right: Math.round(box.right),
+    top: Math.round(box.top),
+    bottom: Math.round(box.bottom),
+    width: Math.round(box.width),
+    viewport: innerWidth,
+    viewportHeight: innerHeight,
+    /* The folder this card came from, so "beside the rail" is measurable. */
+    anchorRight: Math.round((document.querySelector('.diva-core-head[data-diva-open="true"]')?.getBoundingClientRect().right) ?? -1),
+    position: style.position,
+    zIndex: Number(style.zIndex),
+    background: style.backgroundColor,
+    shadow: style.boxShadow,
+  }
+})
+
 const groupReset = async (id, value) => {
   await page.evaluate(([key, state]) => {
     localStorage.setItem(key, state)
@@ -318,13 +381,18 @@ const start = await groupProbe()
 const [coreOpen, toolsOpen] = start.groups
 check('groups: one header each, reading the product names', start.heads === 2 && coreOpen.headCount === 1 && toolsOpen.headCount === 1 && coreOpen.label === 'VIVY心核' && toolsOpen.label === 'VIVY工具', `${start.heads} header(s) labelled ${coreOpen.label} / ${toolsOpen.label}`)
 check('groups: each header sits directly above its members', coreOpen.headAboveMembers && toolsOpen.headAboveMembers && coreOpen.expanded === 'true' && toolsOpen.expanded === 'true' && coreOpen.state === 'expanded' && toolsOpen.state === 'expanded', `core ${coreOpen.headAboveMembers}/${coreOpen.state}, tools ${toolsOpen.headAboveMembers}/${toolsOpen.state}`)
-check('groups: 工具 holds 上下文洞察', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
+check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|小组件|widgets/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
 check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
-check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights/i.test(label)), coreOpen.memberLabels.join(', '))
+check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|小组件|widgets/i.test(label)), coreOpen.memberLabels.join(', '))
 check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|相遇|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */
-check('groups: every resident row sits above the first group', start.residentsAboveHead, `${start.residentLabels.join(', ')} above ${start.residentsAboveHead}`)
+/* 日常 rides above the groups by its own sort order and 自动化任务 is moved in
+   front of the first header, because it shares a registration order with two
+   members and would otherwise be filed behind them. So the promise is not "all
+   residents are above the groups" — it is that no resident is left stranded
+   *between* them. */
+check('groups: no resident row is stranded between the groups', start.residentsUnsplit, `${start.residentLabels.join(', ')}, unsplit ${start.residentsUnsplit}`)
 for (const [id, group] of [['core', coreOpen], ['tools', toolsOpen]]) {
   check(`${id}: the header is a panel row, not a caption`, group.headHeight === group.rowHeight && group.headHeight >= 32 && group.headPadLeft === group.rowPadLeft && group.headPadTop === group.rowPadTop, `${group.headHeight}px vs ${group.rowHeight}px row, pad ${group.headPadTop}/${group.headPadLeft} vs ${group.rowPadTop}/${group.rowPadLeft}`)
   check(`${id}: the header reads glyph, caption, disclosure — right —`, group.headChildren?.length === 3 && /heart|tools-glyph/.test(group.headChildren[0]) && /label/.test(group.headChildren[1]) && /chevron/.test(group.headChildren[2]) && group.labelBetween === true, (group.headChildren ?? []).join(' / '))
@@ -373,12 +441,70 @@ await page.waitForTimeout(1500)
 const collapsed = await probe()
 check('rail: gem replaces the fish when collapsed', collapsed.railGem.includes('data:image/svg+xml'), collapsed.railGem)
 const railGroups = await groupProbe()
-check('rail: both headers step out, the members stay', railGroups.groups.every((group) => group.rail === 'true' && group.headDisplay === 'none' && group.memberDisplay !== 'none'), `rail ${railGroups.groups.map((group) => group.rail).join('/')} / headers ${railGroups.groups.map((group) => group.headDisplay).join('/')} / members ${railGroups.groups.map((group) => group.memberDisplay).join('/')}`)
-/* The rail has no indent of ours: the member glyph sits exactly where a
-   resident row's does, which is how "the members keep the shell's geometry"
-   is measurable now that the row is wrapped. */
-check('rail: members keep the rail geometry the shell gives them', railGroups.groups.every((group) => group.memberWidth === 36 && group.memberInset !== null && group.memberInset === railGroups.residentInset && group.memberGlyph > 0), railGroups.groups.map((group) => `${group.memberWidth}px row, ${group.memberInset}px inset vs resident ${railGroups.residentInset}px, ${group.memberGlyph}px glyph`).join(' | '))
+/* The rail cannot carry a caption, so each group becomes a folder: the header
+   keeps its mark and the members go behind a card. The first version of this
+   skin hid the headers outright, which left eleven unlabelled glyphs and no sign
+   the groups existed. */
+check('rail: both headers stay as folders, and their members step out of the column', railGroups.groups.every((group) => group.rail === 'true' && group.headDisplay !== 'none' && group.memberDisplay === 'none'), `rail ${railGroups.groups.map((group) => group.rail).join('/')} / headers ${railGroups.groups.map((group) => group.headDisplay).join('/')} / members ${railGroups.groups.map((group) => group.memberDisplay).join('/')}`)
+check('rail: a folder is the shell\'s 36px control with its mark centred', railGroups.groups.every((group) => group.headWidth === 36 && group.headHeight === 36 && group.headChildren.length === 3 && group.headLabelDisplay === 'none' && group.headChevronDisplay === 'none' && group.glyphW > 0 && group.glyphCentred), railGroups.groups.map((group) => `${group.headWidth}x${group.headHeight}px, glyph ${group.glyphW}px, label ${group.headLabelDisplay}, chevron ${group.headChevronDisplay}, centred ${group.glyphCentred}`).join(' | '))
+check('rail: a folder says it opens something', railGroups.groups.every((group) => group.haspopup === 'true' && group.controls === 'diva-group-pop'), railGroups.groups.map((group) => `${group.haspopup}/${group.controls}`).join(' | '))
 await page.screenshot({ path: `${OUT}/03-diva-rail.png`, fullPage: true })
+
+/* The card: one folder open at a time, its members beside the column, anchored
+   to the folder it came from. Clicking a member is the shell's own row click, so
+   the panel actually opens — the assertion is the panel, not the card. */
+const railPopBefore = await page.evaluate(() => document.getElementById('diva-group-pop'))
+check('rail: no card is on screen until a folder is opened', railPopBefore === null, String(railPopBefore))
+await page.locator('[data-diva-head="core"]').click()
+await page.waitForTimeout(400)
+const corePop = await popProbe()
+check('rail: opening 心核 shows its members beside the column', corePop !== null && corePop.labels.length === railGroups.groups[0].members && corePop.labels.every((label) => !/上下文洞察|context insights|小组件|widgets/i.test(label)), corePop === null ? 'no card' : `${corePop.labels.length} item(s): ${corePop.labels.join(', ')}`)
+/* The card is anchored to the folder's own right edge plus a gap, so "beside the
+   rail" is a relationship between two measured boxes, not a remembered pixel:
+   it starts after the folder ends, and it stays inside the window. */
+check('rail: the card sits to the right of the rail and inside the window', corePop !== null && corePop.left >= corePop.anchorRight && corePop.right <= corePop.viewport + 1 && corePop.top >= 0 && corePop.bottom <= corePop.viewportHeight + 1, corePop === null ? 'no card' : `left ${corePop.left} vs folder right ${corePop.anchorRight}, right ${corePop.right} of ${corePop.viewport}, top ${corePop.top}, bottom ${corePop.bottom} of ${corePop.viewportHeight}`)
+check('rail: the card is a shell surface under the shell\'s menus', corePop !== null && corePop.zIndex > 0 && corePop.zIndex < 1100 && corePop.position === 'fixed' && corePop.heading === 'VIVY心核', corePop === null ? 'no card' : `${corePop.position}, z ${corePop.zIndex}, heading ${corePop.heading}`)
+check('rail: an open folder says so', railGroups.groups[0].expanded !== null && (await page.evaluate(() => document.querySelector('[data-diva-head="core"]').getAttribute('aria-expanded'))) === 'true', 'aria-expanded is not true')
+await page.screenshot({ path: `${OUT}/05-rail-core-card.png`, fullPage: true })
+
+await page.locator('[data-diva-head="tools"]').click()
+await page.waitForTimeout(400)
+const toolsPop = await popProbe()
+check('rail: opening 工具 moves the card instead of stacking a second one', toolsPop !== null && toolsPop.heading === 'VIVY工具' && toolsPop.labels.length > 0 && toolsPop.labels.every((label) => /上下文洞察|context insights|小组件|widgets/i.test(label)), toolsPop === null ? 'no card' : `${toolsPop.heading}: ${toolsPop.labels.join(', ')}`)
+check('rail: only one card can be open', (await page.evaluate(() => document.querySelectorAll('.diva-core-pop').length)) === 1, 'more than one card')
+await page.screenshot({ path: `${OUT}/06-rail-tools-card.png`, fullPage: true })
+
+/* Escape and an outside click both end the visit. */
+await page.keyboard.press('Escape')
+await page.waitForTimeout(250)
+check('rail: Escape closes the card and returns focus to its folder', (await popProbe()) === null && (await page.evaluate(() => document.activeElement?.dataset.divaHead ?? null)) === 'tools', 'Escape did not close and focus the folder')
+await page.locator('[data-diva-head="core"]').click()
+await page.waitForTimeout(300)
+await page.mouse.click(700, 400)
+await page.waitForTimeout(250)
+check('rail: a click outside closes the card', (await popProbe()) === null, 'the card survived an outside click')
+check('rail: the folder\'s stored wide state is untouched by the card', (await page.evaluate((keys) => [localStorage.getItem(keys.core), localStorage.getItem(keys.tools)], GROUP_KEYS)).every((value) => value === 'expanded' || value === null), 'opening a rail card wrote a group preference')
+
+/* A member picked from the card is the shell's own click: the panel opens and
+   the card steps aside. */
+const pickLabel = railGroups.groups[0].memberLabels[0]
+await page.locator('[data-diva-head="core"]').click()
+await page.waitForTimeout(350)
+await page.locator('.diva-core-pop-item').first().click()
+await page.waitForTimeout(900)
+const picked = await page.evaluate(() => ({
+  pop: document.getElementById('diva-group-pop') === null,
+  active: [...document.querySelectorAll('nav[class*="panelList"] [class*="panelRow"]')].some((el) => el.getAttribute('aria-current') === 'page'),
+}))
+check('rail: picking a member opens its panel and closes the card', picked.pop && picked.active, `card gone ${picked.pop}, a row is current ${picked.active} (picked ${pickLabel})`)
+
+/* That pick left a plugin panel covering the conversation, and every check below
+   reads the conversation's own surface — the hero, the composer, the badge. Go
+   back to the main page the way a reader does: pick the first session row. */
+const firstSession = page.locator('nav[class*="sidebar"] [class*="sessionRow"]').first()
+if (await firstSession.count() > 0) await firstSession.click().catch(() => {})
+else await page.locator('[class*="newSession"]').first().click().catch(() => {})
+await page.waitForTimeout(1200)
 
 /* Dark scheme. */
 await page.emulateMedia({ colorScheme: 'dark' })
@@ -556,7 +682,14 @@ const chromeAt = async (skin) => {
        in every skin. The display hand belongs on the wordmark and the title, not
        on a row a reader picks from. */
     const groupLabels = [...document.querySelectorAll('.diva-core-label')]
-    const panelRow = document.querySelector('nav[class*="panelList"] > button[class*="panelRow"]')
+    /* Since DSH 0.2.2 every panel row is a `panelEntry` wrapper holding the row
+       button, so a `nav > button.panelRow` probe matches nothing and the
+       comparison silently had no reference face. Read the row through either
+       shape, the same way the group probe does. */
+    const navEl = document.querySelector('nav[class*="panelList"]')
+    const panelRow = navEl === null ? null : [...navEl.children]
+      .map((child) => (child.className.includes('panelRow') ? child : child.querySelector('[class*="panelRow"]')))
+      .find((button) => button !== null) ?? null
     const groupType = {
       labels: groupLabels.map((label) => getComputedStyle(label).fontFamily),
       row: panelRow === null ? null : getComputedStyle(panelRow).fontFamily,
@@ -583,7 +716,12 @@ const chromeAt = async (skin) => {
     const canvas = document.querySelector('[data-slot="main.conversation"] > [data-phase]')
       ?? document.querySelector('[class*="centerCol"]')
     const card = document.querySelector('[data-composer-card]')
-    const session = document.querySelector('[class*="newSession"]')
+    /* The button, not the first span whose class also starts with `newSession`:
+       the sheet deliberately scopes this surface to `button[class*=newSession]`,
+       because a bare substring selector also matches newSessionLabelMask,
+       newSessionContent and the shortcut span. Reading a span here measured a
+       bare `<span>` and reported no frame. */
+    const session = document.querySelector('button[class*="newSession"]')
     const badge = document.querySelector('[class*="previewBadge"]')
     const styleOf = (node, pseudo) => (node === null ? null : getComputedStyle(node, pseudo))
     const describe = (node, pseudo) => {

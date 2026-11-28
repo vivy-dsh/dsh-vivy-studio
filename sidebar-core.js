@@ -1,6 +1,15 @@
 (() => {
+  /* One instance per document. The shell serves this script once, but a page can
+     genuinely end up with a second copy — an injected sheet in a verification
+     harness, an extension, a hot reload that re-runs the tag — and two copies of
+     this enhancement fight over one nav: each keeps its own open-folder state,
+     so each shuts the card the other just opened and no interaction survives.
+     The flag makes the second copy a no-op instead of a rival. */
+  if (globalThis.__DIVA_SIDEBAR_CORE__ === true) return
+  globalThis.__DIVA_SIDEBAR_CORE__ = true
+
   /* The two VIVY groups in the sidebar's global-panel list: `VIVY心核` holds the
-     product panels, `VIVY工具` the utility ones (上下文洞察 today).
+     product panels, `VIVY工具` the utility ones (上下文洞察 and 小组件 today).
 
      The shell has no concept of a panel group — `sidebar.panellist` hands over a
      flat, order-sorted list and the slot contract carries no group field — so
@@ -16,6 +25,15 @@
      follow without a count to update. `心核` takes the remainder, so a panel the
      script has never heard of still lands somewhere sensible; `工具` is the
      allow-list and the reason a row moves between the two groups by name alone.
+
+     The two layouts ask a header two different questions. Wide, it is an
+     accordion: it shuts its members and the preference is stored. In the rail
+     there is nothing to shut — a caption has no room, and eleven bare glyphs in
+     a column is exactly the mess the groups exist to stop — so the header
+     becomes a folder that hands its members to one card beside the column. A
+     member picked there is the shell's own row button, clicked, so selection,
+     active state and the panel slot all stay React's; the card never becomes
+     state of its own.
 
      The one exception to "touch nothing React made" is the resident row the
      shell files *after* the groups. Panel rows are sorted by a per-plugin
@@ -50,12 +68,20 @@
   const TAIL = /^(更多|more)$/i
   /* The rows of `VIVY工具`, by accessible name — the panel label localises, so
      both interface languages are named. Everything else that is not a resident
-     row is a `心核` member. */
-  const TOOL = /^(上下文洞察|context insights)$/i
+     row is a `心核` member. `小组件` sits here rather than in 心核: it is a tool
+     (a board you fill), not a character-facing product panel. */
+  const TOOL = /^(上下文洞察|context insights|小组件|widgets)$/i
   /* Wide is 228px of nav, the rail is 36px. The nav's own box is what gets
      measured because a member row of a shut group is display:none, and a
      display:none row measures 0px — which reads exactly like the rail. */
   const RAIL_MAX_WIDTH = 80
+  /* The rail's answer to a caption: one card, appended to <body> because the
+     sidebar column clips its own overflow and every ancestor of the nav is a
+     clipping box. Fixed positioning against the folder's own box is what keeps
+     it beside the rail without measuring the column. */
+  const POP_ID = "diva-group-pop"
+  const POP_GAP = 6
+  const POP_EDGE = 8
   /* Element.DOCUMENT_POSITION_FOLLOWING, spelled out: the constant is on `Node`,
      which a hardened profile could shadow, and the number is frozen by the DOM
      standard. */
@@ -146,6 +172,11 @@
   const chevron = () => icon("diva-core-chevron", ["M4.5 6 8 9.5 11.5 6"], 1.5)
   const glyphOf = (group) => (group.glyph === "heart" ? heart() : wrench())
 
+  const railNow = () => {
+    const nav = document.querySelector(NAV)
+    return nav !== null && nav.getBoundingClientRect().width <= RAIL_MAX_WIDTH
+  }
+
   /* Re-used across mutations, so the listener is bound exactly once and a
      re-render that drops a header costs one rebuild rather than a duplicate. */
   const ensureHead = (group) => {
@@ -173,9 +204,23 @@
     return head
   }
 
-  /* The header knows which group it opens, so one listener serves both. */
+  /* The header knows which group it opens, so one listener serves both layouts.
+     Wide it flips the stored preference; in the rail it opens the card beside
+     the column, and the preference is left alone — a layout with no room for the
+     members cannot be allowed to decide what the wide list remembers. A
+     keyboard activation (`detail` 0) moves focus into the card; a click does
+     not, so a pointer reader is not jumped to another surface. */
+  let popOpen = null
+  let popFocus = false
+
   function toggle(event) {
     const id = event.currentTarget.dataset.divaHead
+    if (railNow()) {
+      popFocus = event.detail === 0
+      popOpen = popOpen === id ? null : id
+      sync()
+      return
+    }
     write(id, read(id) === "collapsed" ? "expanded" : "collapsed")
     sync()
   }
@@ -184,12 +229,146 @@
     if (node.getAttribute(name) !== value) node.setAttribute(name, value)
   }
 
+  /* Guarded like `put`: the body observer watches the whole tree, and a card
+     that rewrites an unchanged style every pass is a mutation it answers. */
+  const setStyle = (node, name, value) => {
+    if (node.style[name] !== value) node.style[name] = value
+  }
+
   const follows = (node, reference) => (reference.compareDocumentPosition(node) & FOLLOWING) !== 0
+
+  /* ------------------------------------------------------------------ the card */
+
+  const popOf = () => document.getElementById(POP_ID)
+
+  /* Hidden while the column is wide rather than removed: the reader's choice is
+     kept, and the card is back where it was the moment the column returns to a
+     rail. `display:none` keeps it out of the tab order and the accessibility
+     tree while it is only set aside. */
+  function hidePop(hidden) {
+    const pop = popOf()
+    if (pop === null) return
+    const want = String(hidden)
+    if (pop.dataset.divaHidden !== want) pop.dataset.divaHidden = want
+  }
+
+  /* Removed for a real end — the folder was toggled shut, the group lost its last
+     panel, the point the card was anchored to is gone. `hidePop` is for a card
+     that should come back. */
+  function dropPop() {
+    const pop = popOf()
+    if (pop !== null) pop.remove()
+  }
+
+  const closePop = (focusBack = false) => {
+    if (popOpen === null) return
+    const id = popOpen
+    popOpen = null
+    popFocus = false
+    dropPop()
+    sync()
+    if (!focusBack) return
+    const head = document.querySelector(`[data-diva-head="${id}"]`)
+    if (head !== null) head.focus()
+  }
+
+  /* The card's items are the group's members by accessible name, each carrying
+     the glyph the rail shows for that row so the reader recognises the panel
+     from the column. Clicking one clicks the shell's own row button; nothing
+     here decides what a panel is. */
+  function renderPop(group, head, rows) {
+    let pop = popOf()
+    if (pop === null) {
+      pop = document.createElement("div")
+      pop.id = POP_ID
+      pop.className = "diva-core-pop"
+      /* A group of buttons, not a menu: the shell's menus own arrow-key
+         semantics, and claiming them here without implementing them would be a
+         promise the card does not keep. */
+      pop.setAttribute("role", "group")
+      pop.addEventListener("pointerdown", (event) => event.stopPropagation())
+      document.body.append(pop)
+    }
+    const single = rows.length === 1
+    const signature = [
+      group.label,
+      single ? "one" : "many",
+      ...rows.map((row) => `${nameOf(row)}${rowButtonOf(row)?.getAttribute("aria-current") === "page" ? "*" : ""}`),
+    ].join("|")
+    if (pop.dataset.divaPopKey !== signature) {
+      pop.dataset.divaPopKey = signature
+      pop.textContent = ""
+      const caption = Object.assign(document.createElement("div"), {
+        className: "diva-core-pop-head",
+        textContent: group.label,
+      })
+      pop.setAttribute("aria-label", group.label)
+      pop.append(caption)
+      for (const row of rows) {
+        const button = rowButtonOf(row)
+        if (button === null) continue
+        const item = document.createElement("button")
+        item.type = "button"
+        item.className = "diva-core-pop-item"
+        /* No glyph is copied out of the row. A panel's mark is a plugin's own
+           SVG, and some (上下文洞察) draw with `<mask>` plus an `id`: a clone
+           carries that id a second time and its `url(#…)` then resolves against
+           the copy still inside the shut rail, which draws a solid block. The
+           name is the information here, and the rail no longer shows the icons
+           the copy was meant to match. */
+        item.append(Object.assign(document.createElement("span"), {
+          className: "diva-core-pop-label",
+          textContent: nameOf(row),
+        }))
+        if (button.getAttribute("aria-current") === "page") {
+          item.dataset.current = "true"
+          item.setAttribute("aria-current", "page")
+        }
+        /* Picking a member ends the visit: the card exists to reach a panel, not
+           to stay on screen over it. */
+        item.addEventListener("click", () => {
+          button.click()
+          closePop()
+        })
+        pop.append(item)
+      }
+    }
+    /* The ceiling goes on before the box is measured: measured first, a card
+       taller than the window would clamp its top by a height it will never
+       have. */
+    setStyle(pop, "maxHeight", `${Math.max(160, innerHeight - POP_EDGE * 2)}px`)
+    /* Anchored on the folder's own box and kept inside the window, so a folder
+       low in a long list opens upward rather than off the edge. */
+    const anchor = head.getBoundingClientRect()
+    const box = pop.getBoundingClientRect()
+    let top = anchor.top
+    const maxTop = innerHeight - box.height - POP_EDGE
+    if (top > maxTop) top = Math.max(POP_EDGE, maxTop)
+    let left = anchor.right + POP_GAP
+    if (left + box.width > innerWidth - POP_EDGE) left = Math.max(POP_EDGE, innerWidth - POP_EDGE - box.width)
+    setStyle(pop, "left", `${Math.round(left)}px`)
+    setStyle(pop, "top", `${Math.round(top)}px`)
+    if (popFocus) {
+      popFocus = false
+      const first = pop.querySelector(".diva-core-pop-item")
+      if (first !== null) first.focus()
+    }
+  }
+
+  /* ------------------------------------------------------------------- sync */
 
   function sync() {
     const nav = document.querySelector(NAV)
     const heads = [...document.querySelectorAll(HEAD)]
     if (nav === null) {
+      /* React unmounts the nav for a turn while it re-renders the column, so a
+         missing nav is a gap rather than the end of the column. Clearing the
+         card's state here made a folder opened during a re-render lose its card
+         before the next frame: the folder was still on screen and still open,
+         with nothing beside it. The card is put aside for the gap; the next pass
+         with a nav restores it, or finds the group gone and clears it there. */
+      popFocus = false
+      hidePop(true)
       for (const head of heads) head.remove()
       return
     }
@@ -201,6 +380,8 @@
 
     if (members.length === 0) {
       // Every panel is unpinned, or only the resident ones are: nothing to group.
+      popOpen = null
+      dropPop()
       for (const head of heads) head.remove()
       for (const row of rows) {
         row.classList.remove(ROW)
@@ -253,11 +434,54 @@
       if (!want && row.dataset.divaGroup !== undefined) delete row.dataset.divaGroup
     }
 
-    put(nav, "data-diva-rail", String(nav.getBoundingClientRect().width <= RAIL_MAX_WIDTH))
+    const rail = nav.getBoundingClientRect().width <= RAIL_MAX_WIDTH
+    /* The card's state is a choice the reader made, so a layout pass never
+       destroys it. The shell mounts the wide content at the rail's width for
+       150ms while the column slides, and a scroll or a viewport change can
+       settle a wide pass between two rail ones — closing on that measurement
+       made the card vanish the moment it was opened. Instead the card is only
+       *hidden* while the column is wide, and it is back, where the reader left
+       it, when the column returns to a rail. */
+    put(nav, "data-diva-rail", String(rail))
+
+    let open = null
     for (const [group, head] of built) {
       const state = read(group.id)
       put(nav, group.state, state)
-      put(head, "aria-expanded", String(state === "expanded"))
+      const active = buckets.get(group.id).some((row) => rowButtonOf(row)?.getAttribute("aria-current") === "page")
+      if (active) put(head, "data-diva-active", "true")
+      else head.removeAttribute("data-diva-active")
+      if (popOpen === group.id) open = [group, head]
+      if (rail) {
+        /* A folder states whether its card is open, and says it opens one. */
+        put(head, "aria-expanded", String(popOpen === group.id))
+        put(head, "aria-haspopup", "true")
+        put(head, "aria-controls", POP_ID)
+        if (popOpen === group.id) {
+          put(head, "data-diva-open", "true")
+        } else {
+          head.removeAttribute("data-diva-open")
+        }
+      } else {
+        put(head, "aria-expanded", String(state === "expanded"))
+        head.removeAttribute("aria-haspopup")
+        head.removeAttribute("aria-controls")
+        head.removeAttribute("data-diva-open")
+      }
+    }
+    if (!rail) {
+      /* A wide column has no folder to hang the card on, and its members are
+         back in the list. The choice is kept, the card is put aside. */
+      hidePop(popOpen !== null)
+    } else if (open === null) {
+      /* A rail with no folder showing the card: the group it belonged to lost
+         its last panel, so there is nothing to come back to. */
+      popOpen = null
+      popFocus = false
+      dropPop()
+    } else {
+      renderPop(open[0], open[1], buckets.get(open[0].id))
+      hidePop(false)
     }
     watchNav(nav)
   }
@@ -280,6 +504,24 @@
     }
   }
 
+  /* Outside the card, on anything that is not a folder: shut it. A folder is
+     skipped because its own click is what moves the card to another group. */
+  addEventListener("pointerdown", (event) => {
+    if (popOpen === null) return
+    const pop = popOf()
+    if (pop === null) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    if (pop.contains(target) || target.closest(HEAD) !== null) return
+    closePop()
+  }, true)
+
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || popOpen === null) return
+    event.preventDefault()
+    closePop(true)
+  })
+
   sync()
 
   let queued = null
@@ -294,5 +536,10 @@
     new MutationObserver(queue).observe(document.body, { childList: true, subtree: true })
   }
   // A dragged or resized column changes the nav's width without touching the DOM.
+  // This only queues a pass: the pass re-measures the folder and re-places the
+  // card, and closes it by itself if the rail is gone. Dropping the card here
+  // instead made any transient viewport change — a full-page screenshot, a
+  // window resize, a devtools dock — silently shut a card the reader had just
+  // opened.
   addEventListener("resize", queue)
 })()

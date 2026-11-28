@@ -731,6 +731,19 @@ html[data-dsh-skin="diva"] [data-slot="main.conversation"] > [data-phase] {
   background-image: var(--diva-watercolor), var(--diva-fiber);
 }
 
+/* Panels that paint their own full-bleed canvas rather than inheriting the
+   shell's. `dsh-context` is the one that matters: its stylesheet pins
+   `--lc-canvas` to `--dsw-static-neutral-bluish-75`, a *static* token that no
+   skin can recolour, so the context page kept a cool blue-grey field inside an
+   otherwise warm page (measured #f1f3f5 against diva's #fffdfa paper). Static
+   tokens are the shell's fixed palette, not an alias, so the fix belongs here
+   rather than in that plugin: a skin may re-point another plugin's canvas, but
+   it must not edit a pinned third-party checkout. Re-pointing the variable
+   leaves the panel's own layout, spacing and borders untouched. */
+html[data-dsh-skin="diva"] .lc-ov-page {
+  --lc-canvas: var(--dsw-alias-bg-base);
+}
+
 /* ---------------------------------------------------------------------------
    The hand-drawn kit.
 
@@ -1056,11 +1069,176 @@ html[data-dsh-skin="diva"] [data-chat-running] [class*="runningDivider"] {
   white-space: nowrap;
 }
 
-/* The rail has no room for a caption, so the groups are implied: the members
-   keep their icons and their alignment, and the headers — boxes of ours, not the
-   shell's — are the only thing that goes. */
+/* The rail has no room for a caption, so the header keeps its mark alone and
+   becomes the group's folder: a 36px box on the shell's own rail geometry, the
+   glyph centred in it exactly where the member glyphs sit, and a small tab in
+   the corner that says there is more behind it. It used to be hidden outright,
+   which left sixteen unlabelled glyphs in one column and no sign that two
+   groups existed at all — the list read as a wall of icons.
+
+   The count is not drawn as a number: a folder's tell is that it holds things,
+   and the disclosure chevron the wide header spends its right edge on has no
+   room here. The filled slot and the tab carry it instead. */
 [data-diva-rail="true"] > .diva-core-head {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-inline: 0;
+  position: relative;
+}
+
+[data-diva-rail="true"] > .diva-core-head .diva-core-label {
   display: none;
+}
+
+[data-diva-rail="true"] > .diva-core-head .diva-core-chevron {
+  display: none;
+}
+
+/* The tab: a paper corner, drawn by the sheet rather than added to the DOM, so
+   the header stays the three children the wide layout needs. */
+[data-diva-rail="true"] > .diva-core-head::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px 2px 1px 2px;
+  background: var(--dsw-alias-label-tertiary);
+  opacity: 0.7;
+}
+
+/* Open, the folder is a pressed slot: the members are not beside it any more,
+   so something has to say where they went. The tab turns to the brand so the
+   one open group is findable at a glance in a column of identical squares. */
+[data-diva-rail="true"] > .diva-core-head[data-diva-open="true"] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+[data-diva-rail="true"] > .diva-core-head[data-diva-open="true"]::after {
+  background: var(--dsw-alias-brand-primary);
+  opacity: 1;
+}
+
+/* A folder that holds the panel you are looking at keeps the shell's own active
+   ink, so the rail still answers "where am I" once the members are behind a
+   card. */
+[data-diva-rail="true"] > .diva-core-head[data-diva-active="true"] {
+  color: var(--dsw-alias-brand-text);
+}
+
+[data-diva-rail="true"] > .diva-core-head[data-diva-active="true"]::after,
+[data-diva-rail="true"] > .diva-core-head[data-diva-active="true"][data-diva-open="true"]::after {
+  background: var(--dsw-alias-brand-primary);
+  opacity: 1;
+}
+
+/* The members are inside the card now, so the column keeps two folders and the
+   resident rows: the mess the rail showed was eleven glyphs with nothing to
+   group them. Hidden rather than unmounted — the rows are React's — and the card
+   clicks their buttons, which works while they are out of paint. */
+[data-diva-rail="true"] > .diva-core-row {
+  display: none;
+}
+
+/* The card. Fixed against the window and appended to <body>, because every
+   ancestor of the nav clips its overflow; the script measures the folder and
+   places it. Paper rather than a menu: it is a sheet the folder hands over, so
+   it takes the shell's own surface and elevation instead of inventing a second
+   floating language. */
+.diva-core-pop {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 176px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  animation: diva-core-pop-in 120ms var(--ds-ease-in-out, ease) both;
+}
+
+@keyframes diva-core-pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
+/* The caption is the header's own label, kept in the card so a reader who opened
+   the folder by its mark still knows which one is open. Caption-sized and in
+   secondary ink: it names the card, it is not a row in it. */
+/* Wide, the members are back in the column, so the card is put aside rather
+   than destroyed: the folder's open state is the reader's choice, and the shell
+   slides between the two layouts more than once per interaction. */
+.diva-core-pop[data-diva-hidden="true"] {
+  display: none;
+}
+
+.diva-core-pop-head {
+  padding: 2px 8px 4px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+
+.diva-core-pop-item {
+  display: flex;
+  align-items: center;
+  gap: var(--dsh-sidebar-label-gap, 6px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.diva-core-pop-item:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.diva-core-pop-item:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* The panel you are already on: the same active fill the shell gives a row. */
+.diva-core-pop-item[aria-current="page"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.diva-core-pop-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diva-core-pop {
+    animation: none;
+  }
 }
 
 /* Indented under a row that is itself a panel row, the members read as its

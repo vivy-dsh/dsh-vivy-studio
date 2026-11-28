@@ -25,8 +25,23 @@ pins. No other plugin from that repository is installed here.
   tool, which means a plugin this script has never heard of still lands somewhere
   sensible; `工具` is the allow-list that moves a row between the two groups. A group
   whose last member goes away takes its header with it. The whole-column collapse is
-  left to the shell. In the 56px rail both headers step out and the member icons keep
-  the geometry the shell gives them.
+  left to the shell.
+
+  In the 56px rail there is no room for a caption, so each header becomes a folder: the
+  group's mark alone in the shell's 36px control, with a small paper corner, pressed and
+  tinted while its card is open. The members step out of the column — eleven unlabelled
+  glyphs in one strip was exactly the mess the groups exist to prevent — and one card
+  (`#diva-group-pop`, portalled to `<body>` because every ancestor of the nav clips its
+  overflow) opens beside the rail, fixed-positioned against the folder's own box and
+  kept inside the window. Only one card is open at a time; another folder takes it over
+  rather than stacking a second. A member picked there is the shell's own row button,
+  clicked, so selection, the active panel and the panel slot all stay React's — the card
+  never becomes state of its own. Escape or an outside click puts it away and hands focus
+  back to the folder. The card lists names, not copies of the panel icons: a plugin's
+  mark can be an SVG that draws through `<mask>`/`id`, and a clone carries that id a
+  second time, resolving `url(#…)` against the copy still inside the shut rail (that
+  drew a solid block). Opening a card never writes the wide layout's stored open/shut
+  preference; that belongs to the list, not to a peek.
 
   A header is drawn as a panel row rather than a caption — the group's mark (the heart
   for `心核`, an open-end wrench for `工具`), the caption, then the disclosure at the
@@ -167,7 +182,7 @@ the palettes through the manager, including its default.
 | `index.js` | host plugin: `webServer.tapIndex`, product name, favicon, title, and the inlining of the lettering subset |
 | `theme.css` | the Fluorite palette, lockup and copy, and the white skin's paper, hand-drawn kit, lettering and gradient layers |
 | `brand.js` | renames the document title when the shell rewrites it, and appends the main title's five exclamation marks |
-| `sidebar-core.js` | inserts the `VIVY心核` and `VIVY工具` group headers into the shell's panel list, keeps the resident rows above them, and keys each group's open/shut and the wide/rail state off data attributes on the list |
+| `sidebar-core.js` | inserts the `VIVY心核` and `VIVY工具` group headers into the shell's panel list, keeps the resident rows above them, keys each group's open/shut and the wide/rail state off data attributes on the list, and in the rail turns each header into a folder whose members open in one card beside the column |
 | `fonts/DivaWenKai-brand.woff2` | the 48-glyph LXGW WenKai TC subset the lettering face is cut from (OFL-1.1, licence beside it) |
 | `fonts/README.md` | where that subset came from and the exact `pyftsubset` command to rebuild it |
 | `cordis.patch.yml` | inserts the plugin into the profile tree |
@@ -186,7 +201,7 @@ Offline: the stylesheet covers all 112 official tokens on the pinned sheet.
 PANEL_URL="http://127.0.0.1:3082/?token=…" node verify-skin.mjs
 ```
 
-Live: 101 assertions against a running shell — palette in both schemes, the
+Live: 121 assertions against a running shell — palette in both schemes, the
 sidebar gem and DIVA wordmark in both layout states, the hidden whale, the
 hidden version chip and the geometry it leaves behind, the main title (lettering,
 ink, the pencil stroke behind it, five differently coloured marks a size down
@@ -200,9 +215,12 @@ rows the shell rendered minus the resident ones and the tools (so a pinned or
 unpinned panel moves the number), `上下文洞察` alone in `VIVY工具`, the resident
 rows unmarked and still visible while a group is shut, the members hidden and
 `aria-expanded="false"` and the state stored while shut — with the other group
-left open, since each keeps its own key — the headers stepping out in
-the rail with the members keeping the shell's own geometry and an 18px glyph, and
-the shut state coming back after a reload. Member depth is compared against a
+left open, since each keeps its own key — and the rail: both headers stay as folders on the shell's own 36px control, the members
+step out of the column, one card opens beside the rail listing exactly that group's
+panels, another folder takes the card over instead of stacking a second, Escape and an
+outside click put it away, opening it writes no wide-layout preference, and a member
+picked there is the shell's own row click — then the shut state coming back after a
+reload. Member depth is compared against a
 resident row's own glyph inset rather than a remembered pixel count, because the
 shell now wraps every panel in a `panelEntry` that already spends one row padding.
 The cozy layer is measured
