@@ -243,7 +243,7 @@ const groupProbe = () => page.evaluate((keys) => {
      reasons instead of the shell's. */
   const button = (el) => el.className.includes('panelRow') ? el : el.querySelector('[class*="panelRow"]')
   const name = (el) => (button(el)?.getAttribute('aria-label') || '').trim()
-  const KEEP = /^(插件|plugins|自动化任务|automation( tasks)?|相遇|日常|更多|more)$/i
+  const KEEP = /^(插件|plugins|自动化任务|automation( tasks)?|日常|更多|more)$/i
   const shown = (el) => el !== null && getComputedStyle(el).display !== 'none'
   const rows = nav === null ? [] : [...nav.children].filter((el) => button(el) !== null)
   const resident = rows.filter((row) => KEEP.test(name(row)))
@@ -384,7 +384,7 @@ check('groups: each header sits directly above its members', coreOpen.headAboveM
 check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
 check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
 check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), coreOpen.memberLabels.join(', '))
-check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|相遇|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
+check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */
 /* 日常 rides above the groups by its own sort order and 自动化任务 is moved in
