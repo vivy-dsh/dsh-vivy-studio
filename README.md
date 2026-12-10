@@ -16,8 +16,8 @@ pins. No other plugin from that repository is installed here.
   keeps the `"<session> — "` prefix.
 - Sidebar grouping: every global panel except `插件`, `自动化任务`, `相遇` and `日常` is folded under
   one of two group headers (`sidebar-core.js`) — **VIVY心核** holds the product panels,
-  **VIVY工具** holds the utility ones (`上下文洞察` / `Context Insights`, `个人助手` / `assistant`
-  today). The list slot
+  **VIVY工具** holds the utility ones (`上下文洞察` / `Context Insights`, `个人助手` / `assistant`,
+  `技能与连接器` / `connectors`, and `MSP`). The list slot
   hands over a flat, order-sorted list and its contract has no group field, so the
   headers are inserted into the nav React already owns; the membership is read off each
   row's `aria-label` on every pass rather than pinned to a count, the resident rows are
@@ -27,6 +27,13 @@ pins. No other plugin from that repository is installed here.
   sensible; `工具` is the allow-list that moves a row between the two groups. A group
   whose last member goes away takes its header with it. The whole-column collapse is
   left to the shell.
+
+  Membership is by label and position is by the plugin's own `order`, so a panel that
+  registers behind the tools has to be named here or the two disagree: the row then
+  renders inside the tools block while the sheet files it under `心核` — it stands alone
+  when `工具` shuts and vanishes when `心核` does, beside tools that stay open. `MSP`
+  (order 40) is the first panel this happened to; a new panel that sorts past the tools
+  belongs in the same allow-list.
 
   In the 56px rail there is no room for a caption, so each header becomes a folder: the
   group's mark alone in the shell's 36px control, with a small paper corner, pressed and
@@ -213,8 +220,11 @@ own title and text. It drives both groups through a real click rather than
 trusting the sheet: one header each, reading the product names and sitting
 directly above the first member of its own group, membership counted against the
 rows the shell rendered minus the resident ones and the tools (so a pinned or
-unpinned panel moves the number), `上下文洞察` alone in `VIVY工具`, the resident
-rows unmarked and still visible while a group is shut, the members hidden and
+unpinned panel moves the number), the tool panels in `VIVY工具` and nothing else, the resident
+rows unmarked and still visible while a group is shut, every member inside its own
+group's block (a row filed under one header while it sorts behind the other group
+looks like a member of that group and survives its fold — MSP, until 2026-12-03),
+the members hidden and
 `aria-expanded="false"` and the state stored while shut — with the other group
 left open, since each keeps its own key — and the rail: both headers stay as folders on the shell's own 36px control, the members
 step out of the column, one card opens beside the rail listing exactly that group's

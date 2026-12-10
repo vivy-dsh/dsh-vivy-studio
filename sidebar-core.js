@@ -20,11 +20,17 @@
      rail" and "open or shut". Every write is compared first, so the observers
      below can re-run on any mutation without feeding themselves.
 
-     Membership is read off each row's accessible name on every pass, never off a
-     position: which panels are installed and pinned moves, and the groups have to
-     follow without a count to update. `心核` takes the remainder, so a panel the
-     script has never heard of still lands somewhere sensible; `工具` is the
-     allow-list and the reason a row moves between the two groups by name alone.
+     Membership is read off the rows themselves on every pass, never off a
+     remembered list: which panels are installed and pinned moves, and the groups
+     have to follow without a count to update. A panel that declares its group on
+     its own icon is believed first — it knows where it belongs and this script
+     only guesses; the two resident launchers are then recognised by their
+     structure, which is what keeps them resident when the interface language
+     changes the words; and only the rows with neither fall back to the
+     allow-lists by accessible name. The row's place in the list settles what is
+     left: `工具` is a contiguous suffix, so a panel whose `order` sorts it behind
+     the tools joins the tools block instead of stranding a row of its own
+     between the groups.
 
      The two layouts ask a header two different questions. Wide, it is an
      accordion: it shuts its members and the preference is stored. In the rail
@@ -61,24 +67,44 @@
      of the first two. `日常` (dsh-daily) rides at order -5, so it lands above
      插件; folding it into a group would move it below the resident rows it is
      meant to sit in front of, and shut it whenever that group shuts.
+     Since the launcher and the fixed plugins row are recognised by structure,
+     this list is only the fallback for the rows with no structural mark; `日常`
+     and `自动化任务` are exactly those. The eight interface languages still make
+     the labels here incomplete, which is why the structure is read first.
      2026-11-29：`相遇` (dsh-live2d) 已随 stage-app 一起下架（舞台迁往 PENS），
      这个白名单不再需要它——留着只会让一个永远空的分组继续占位。 */
   const KEEP = /^(插件|plugins|自动化任务|automation( tasks)?|日常|更多|more)$/i
   /* Of those, the launcher closes the list: it belongs after the groups, so it is
-     never pulled in front of a header. */
+     never pulled in front of a header — under any label. */
   const TAIL = /^(更多|more)$/i
+  /* A row can declare its own group on any element inside it, in practice its
+     icon: `<svg data-vivy-group="tools">`. This is the highest-priority source,
+     because the plugin that ships the row knows where it belongs while this
+     script is matching translations. Only the two group ids are accepted; a
+     declaration naming a group that does not exist is ignored like a typo. */
+  const DECL = "[data-vivy-group]"
+  const GROUP_IDS = new Set(GROUPS.map((group) => group.id))
   /* The rows of `VIVY工具`, by accessible name — the panel label localises, so
      both interface languages are named. Everything else that is not a resident
      row is a `心核` member. `上下文洞察` stays a tool (a usage view), not a
      character-facing product panel; `个人助手` and `技能与连接器` came in with the
      upstream assistant/connectors bundles and belong with them.
 
+     `MSP` (dsh-msp's network console) is here because it *is* a tool; it also
+     registers at `order: 40`, behind every other tool, and that is the case the
+     position rule in `sync` now also catches. On 2026-12-03 the two disagreed:
+     shutting `VIVY工具` left MSP standing alone under the header as if it were a
+     tool that had escaped the fold, and shutting `VIVY心核` then made that lone
+     row vanish while the tools beside it stayed open. Naming it fixes which group
+     owns it; the position rule fixes the block, so any later panel that sorts
+     past the tools joins them even when nobody remembered to name it here.
+
      `小组件` used to be here. It was removed on 2026-11-29: the owner decided the
      widget board is not a DIVA built-in after all — it is going to land through
      PENS instead. Its label is deliberately **not** left in the allow-list: an
      allow-list entry for a panel that no longer exists is an invitation for
      someone to wire it back without revisiting that decision. */
-  const TOOL = /^(上下文洞察|context insights|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors)$/i
+  const TOOL = /^(上下文洞察|context insights|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors|MSP)$/i
   /* Wide is 228px of nav, the rail is 36px. The nav's own box is what gets
      measured because a member row of a shut group is display:none, and a
      display:none row measures 0px — which reads exactly like the rail. */
@@ -129,16 +155,46 @@
 
   const nameOf = (row) => (rowButtonOf(row)?.getAttribute("aria-label") || "").trim()
 
-  const membersOf = (rows) => {
-    const members = rows.filter((row) => !KEEP.test(nameOf(row)))
-    /* Neither label matched: the interface language is not one this script was
-       written against. The plugins launcher is the fixed first entry, so treat
-       the first row as resident rather than fold it into a group. */
+  /* Two rows in the wide list can be told apart without reading a word of their
+     label, which is what the eight interface languages need. The launcher is the
+     panel-row button that opens a menu (`PanelMoreMenu` renders it with
+     `aria-haspopup="menu"`), and the fixed plugins row is the one panel the shell
+     never offers to unpin (`canUnpin={id !== FIXED_PANEL_ID}`), so its wrapper
+     holds no unpin control. The missing-unpin rule needs a row that *does* hold
+     one to compare against: the rail renders no unpin controls at all, so every
+     rail row would otherwise look like the fixed panel. */
+  const unpinOf = (row) => row.querySelector('[class*="panelUnpin"]')
+  const moreOf = (row) => rowButtonOf(row)?.getAttribute("aria-haspopup") === "menu"
+  const declaredOf = (row) => {
+    const node = row.querySelector(DECL)
+    const id = node === null ? null : node.getAttribute("data-vivy-group")
+    return GROUP_IDS.has(id) ? id : null
+  }
+
+  /* Resident: keeps its own place in the list, above the groups. The label is the
+     last resort and only knows the two languages it was written in; `日常` and
+     `自动化任务` have no other mark, so they still depend on it. */
+  const residentOf = (row, structural) =>
+    KEEP.test(nameOf(row)) || moreOf(row) || (structural && unpinOf(row) === null)
+
+  /* The launcher closes the list, resident or not — a `Más` row is the same row
+     as `更多` and must not be moved in front of a header by the stray-row pass. */
+  const tailOf = (row) => TAIL.test(nameOf(row)) || moreOf(row)
+
+  const membersOf = (rows, structural) => {
+    const members = rows.filter((row) => !residentOf(row, structural))
+    /* Nothing recognised as resident and no unpin control to read: the interface
+       language is not one this script was written against and the layout offers
+       no structure either. The plugins launcher is the fixed first entry, so
+       treat the first row as resident rather than fold it into a group. */
     if (members.length === rows.length && rows.length > 1) return members.slice(1)
     return members
   }
 
-  const groupOf = (row) => (TOOL.test(nameOf(row)) ? "tools" : "core")
+  /* Declaration first, then the allow-list. The position rule is not applied
+     here: it runs in `sync` over the whole list, because it depends on where the
+     first tool landed rather than on any one row. */
+  const baseGroupOf = (row) => declaredOf(row) ?? (TOOL.test(nameOf(row)) ? "tools" : "core")
 
   const SVG_NS = "http://www.w3.org/2000/svg"
 
@@ -382,9 +438,24 @@
     }
 
     const rows = rowsOf(nav)
-    const members = membersOf(rows)
+    /* The unpin controls are the structural signal; without at least one on the
+       nav the "no unpin" test says nothing (see `unpinOf`). */
+    const structural = nav.querySelector('[class*="panelUnpin"]') !== null
+    const members = membersOf(rows, structural)
     const buckets = new Map(GROUPS.map((group) => [group.id, []]))
-    for (const row of members) buckets.get(groupOf(row)).push(row)
+    /* A group has to be one contiguous block: the stylesheet shuts a group
+       through `[data-diva-tools="collapsed"] > [data-diva-group="tools"]`, so a
+       row filed in the other group but rendered inside the block is hidden with a
+       fold that does not own it, and left standing alone when its own group
+       shuts. Membership can only mis-file a row — the row's place is by the
+       plugin's `order`, not by name — so the block wins over the per-row answer:
+       from the first tools member down, everything is a tool. With no tools
+       member at all there is no boundary, and every member is 心核. */
+    const base = members.map(baseGroupOf)
+    const boundary = base.indexOf("tools")
+    members.forEach((row, index) => {
+      buckets.get(boundary !== -1 && index >= boundary ? "tools" : base[index]).push(row)
+    })
 
     if (members.length === 0) {
       // Every panel is unpinned, or only the resident ones are: nothing to group.
@@ -426,7 +497,7 @@
        `rows` in document order keeps the residents' own relative order. */
     const first = built[0][1]
     for (const row of rows) {
-      if (!KEEP.test(nameOf(row)) || TAIL.test(nameOf(row))) continue
+      if (!residentOf(row, structural) || tailOf(row)) continue
       if (!follows(row, first)) continue
       nav.insertBefore(row, first)
     }

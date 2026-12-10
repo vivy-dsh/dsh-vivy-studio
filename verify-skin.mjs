@@ -275,6 +275,18 @@ const groupProbe = () => page.evaluate((keys) => {
       members: members.length,
       memberLabels: members.map(name),
       memberShown: members.every(shown),
+      /* A member has to stay on its own side of the other group's header: the
+         sheet hides a shut group by matching that group's rows, so a row filed
+         under one header while it renders inside the other block survives the
+         fold — MSP did (order 40, filed 心核) until 2026-12-03. */
+      membersOnOwnSide: head === null || nav === null || (() => {
+        const at = (el) => [...nav.children].indexOf(el)
+        const own = at(head)
+        const otherId = id === 'core' ? 'tools' : 'core'
+        const otherHead = heads.find((candidate) => candidate.dataset.divaHead === otherId) ?? null
+        const other = otherHead === null ? Infinity : at(otherHead)
+        return members.every((member) => at(member) > own && at(member) < (id === 'core' ? other : Infinity))
+      })(),
       headAboveMembers: head !== null && members.length > 0 && head.nextElementSibling === members[0],
       headHeight: headBox === null ? null : Math.round(headBox.height),
       rowHeight: rowBox === null ? null : Math.round(rowBox.height),
@@ -381,9 +393,13 @@ const start = await groupProbe()
 const [coreOpen, toolsOpen] = start.groups
 check('groups: one header each, reading the product names', start.heads === 2 && coreOpen.headCount === 1 && toolsOpen.headCount === 1 && coreOpen.label === 'VIVY心核' && toolsOpen.label === 'VIVY工具', `${start.heads} header(s) labelled ${coreOpen.label} / ${toolsOpen.label}`)
 check('groups: each header sits directly above its members', coreOpen.headAboveMembers && toolsOpen.headAboveMembers && coreOpen.expanded === 'true' && toolsOpen.expanded === 'true' && coreOpen.state === 'expanded' && toolsOpen.state === 'expanded', `core ${coreOpen.headAboveMembers}/${coreOpen.state}, tools ${toolsOpen.headAboveMembers}/${toolsOpen.state}`)
-check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
+check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors|MSP/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
 check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
-check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), coreOpen.memberLabels.join(', '))
+check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors|MSP/i.test(label)), coreOpen.memberLabels.join(', '))
+/* A member that sorts behind the other group's block looks like it belongs to
+   that group and outlives its fold; the header and the row then disagree, which
+   is how MSP ended up standing alone under a shut `VIVY工具`. */
+check('groups: every member renders inside its own group block', coreOpen.membersOnOwnSide && toolsOpen.membersOnOwnSide, `core ${coreOpen.membersOnOwnSide}, tools ${toolsOpen.membersOnOwnSide}`)
 check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */

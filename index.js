@@ -76,9 +76,40 @@ function injectSkin(html) {
   return titled.slice(0, at) + snippet + titled.slice(at)
 }
 
+const BUNDLE_API = "/dsh-vivy-studio/api/bundle"
+
 export function apply(ctx) {
   ctx.effect(
     () => ctx.webServer.tapIndex((html) => injectSkin(html)),
     "vivy-studio: fluorite theme and product identity",
   )
+
+  if (typeof ctx.webServer.register === "function") {
+    const payload = JSON.stringify({
+      product: PRODUCT,
+      css: themeCss,
+      brandJs,
+      coreJs,
+      gemSvg: GEM,
+    })
+    ctx.effect(
+      () => ctx.webServer.register({
+        kind: "exact",
+        path: BUNDLE_API,
+        handler: (request, response) => {
+          if (request.method !== "GET" && request.method !== "HEAD") {
+            response.writeHead(405, { allow: "GET, HEAD" })
+            response.end()
+            return
+          }
+          response.writeHead(200, {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+          })
+          response.end(request.method === "HEAD" ? undefined : payload)
+        },
+      }),
+      "vivy-studio: desktop client bundle route",
+    )
+  }
 }

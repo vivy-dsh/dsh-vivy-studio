@@ -4,8 +4,14 @@
   "description": "DIVA identity and Fluorite theme for the vivy-dsh web shell (ported from mastwet/vivy-studio)",
   "type": "module",
   "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
   "files": [
     "index.js",
+    "client.js",
     "theme.css",
     "brand.js",
     "sidebar-core.js",
@@ -17,6 +23,10 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
     }
   },
   "license": "MIT"
