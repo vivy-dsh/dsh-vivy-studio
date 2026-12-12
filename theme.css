@@ -986,7 +986,7 @@ html[data-dsh-skin="diva"] [data-chat-running] [class*="runningDivider"] {
    sidebar-core.js writes these hooks: a header button of its own per group
    inside the panel nav, a `diva-core-row` class plus a `data-diva-group`
    attribute on the member rows, and three attributes on the nav — data-diva-rail
-   (which layout the column settled into), data-diva-core and data-diva-tools
+   (which layout the column settled into), data-diva-heart and data-diva-tools
    (whether each group is open). The state lives in the attributes rather than in
    the sheet because the rail flag has to be measured, not inferred: the shell
    keeps the wide content mounted for 150ms while the column slides, so its
@@ -1259,7 +1259,7 @@ html[data-dsh-skin="diva"] [data-chat-running] [class*="runningDivider"] {
 /* display:none, not visibility:hidden: a shut group should leave the tab order
    and the accessibility tree, which is what aria-expanded="false" claims. Each
    group answers to its own attribute, so shutting one leaves the other open. */
-[data-diva-rail="false"][data-diva-core="collapsed"] > .diva-core-row[data-diva-group="core"] {
+[data-diva-rail="false"][data-diva-heart="collapsed"] > .diva-core-row[data-diva-group="heart"] {
   display: none;
 }
 

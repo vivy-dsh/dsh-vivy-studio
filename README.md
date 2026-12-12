@@ -14,26 +14,37 @@ pins. No other plugin from that repository is installed here.
   The title is rewritten per session, in the interface language, so `brand.js`
   replaces `DSH 本地构建` / `DSH Local Build` as well as the release name and
   keeps the `"<session> — "` prefix.
-- Sidebar grouping: every global panel except `插件`, `自动化任务`, `相遇` and `日常` is folded under
-  one of two group headers (`sidebar-core.js`) — **VIVY心核** holds the product panels,
-  **VIVY工具** holds the utility ones (`上下文洞察` / `Context Insights`, `个人助手` / `assistant`,
-  `技能与连接器` / `connectors`, and `MSP`). The list slot
-  hands over a flat, order-sorted list and its contract has no group field, so the
-  headers are inserted into the nav React already owns; the membership is read off each
-  row's `aria-label` on every pass rather than pinned to a count, the resident rows are
-  named rather than counted, and the shut state is kept in `localStorage` — one key per
-  group, so shutting one leaves the other open. `心核` takes every panel that is not a
-  tool, which means a plugin this script has never heard of still lands somewhere
-  sensible; `工具` is the allow-list that moves a row between the two groups. A group
-  whose last member goes away takes its header with it. The whole-column collapse is
-  left to the shell.
+- Sidebar grouping: the panels that opt in are folded under one of two group headers
+  (`sidebar-core.js`) — **VIVY心核** (`SurfCore`, `Superagent`, `记忆卡片`, `surfchannel`,
+  `记忆宫殿`, `人格`, `进化`, `我看到了`) and **VIVY工具** (`上下文洞察` / `Context Insights`,
+  `个人助手` / `assistant`, `技能与连接器` / `connectors`, `MSP`). The list slot hands over
+  a flat, order-sorted list and its contract has no group field, so the headers are
+  inserted into the nav React already owns; membership is read off each row on every pass
+  rather than pinned to a count, the resident rows (`日常`, `插件`, `自动化任务`, `更多`)
+  are named rather than counted, and the shut state is kept in `localStorage` — one key per
+  group, so shutting one leaves the other open. A group whose last member goes away takes
+  its header with it. The whole-column collapse is left to the shell.
 
-  Membership is by label and position is by the plugin's own `order`, so a panel that
-  registers behind the tools has to be named here or the two disagree: the row then
-  renders inside the tools block while the sheet files it under `心核` — it stands alone
-  when `工具` shuts and vanishes when `心核` does, beside tools that stay open. `MSP`
-  (order 40) is the first panel this happened to; a new panel that sorts past the tools
-  belongs in the same allow-list.
+  Both groups are allow-lists since 2026-12-11. A row joins a group when its icon
+  declares `data-vivy-group="heart|tools"`, or when its label is in that group's list
+  (`HEART` / `TOOL`); a row with neither is **wild** — no header, no member mark, no fold
+  and no move, exactly where the shell rendered it. `心核` used to absorb everything
+  unnamed, which quietly enrolled a new plugin in a group that then folded it; the owner's
+  rule is that an unclaimed row stays out of both. The cost is that a renamed panel falls
+  out of its group until the list is updated — the label is now load-bearing.
+
+  The row's place in the shell's list is not part of that answer. The script packs the
+  claimed rows into one block per group (each group's header, then its rows) and moves
+  whatever is out of place, so a claimed panel whose `order` disagrees with its group is
+  moved into the group that owns it instead of being re-filed into the block it renders
+  beside — re-filing by position is what once swallowed a whole group. The same walk is
+  what files `MSP` (order 40) as a tool and keeps the `IM机器人` row in `工具`.
+
+  A third-party plugin cannot declare a group — it does not know the two exist. `IM机器人`
+  (dsh-im, `order: 10`) gets its declaration from `MARKS` instead: recognised by the icon
+  class it draws — its label localises and the class does not. If the plugin renames its
+  icon the table stops matching and the row becomes wild: out of the groups, never
+  misfiled into one.
 
   In the 56px rail there is no room for a caption, so each header becomes a folder: the
   group's mark alone in the shell's 36px control, with a small paper corner, pressed and

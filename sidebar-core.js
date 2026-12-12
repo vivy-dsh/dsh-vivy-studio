@@ -55,11 +55,13 @@
   const ROW = "diva-core-row"
   /* A product name, not a UI string: the labels stay Chinese in either interface
      language, the same way the wordmark does. The stored state is per group, and
-     `心核` keeps the key it has always written, so an upgraded session opens the
-     way the reader left it. */
+     `心核` keeps the key it has always written: the group id became `heart` on
+     2026-12-11, when it stopped being the catch-all and got its own allow-list,
+     but a stored key is a fact about the reader's session — renaming it would
+     reopen a group they had shut. */
   const GROUPS = [
-    { id: "core", label: "VIVY心核", state: "data-diva-core", glyph: "heart" },
-    { id: "tools", label: "VIVY工具", state: "data-diva-tools", glyph: "wrench" },
+    { id: "heart", label: "VIVY心核", state: "data-diva-heart", key: "dsh.vivy.sidebar.core.v1", glyph: "heart" },
+    { id: "tools", label: "VIVY工具", state: "data-diva-tools", key: "dsh.vivy.sidebar.tools.v1", glyph: "wrench" },
   ]
   /* The rows that keep their own place in the list: the resident plugin and
      automation panels, the daily page, and the More launcher — which is a
@@ -84,20 +86,27 @@
      declaration naming a group that does not exist is ignored like a typo. */
   const DECL = "[data-vivy-group]"
   const GROUP_IDS = new Set(GROUPS.map((group) => group.id))
+  /* `VIVY心核` by accessible name — an explicit list since 2026-12-11. It used to
+     be the catch-all ("everything that is not a tool"), which meant a panel
+     nobody had claimed was absorbed into a group and then folded with it. Now
+     both groups are opt-in and an unlisted row is left wild: no header, no fold,
+     no move — the owner's instruction was "让所有的新行全部野生".
+     These labels are load-bearing: rename a panel without updating this list and
+     it silently becomes wild. `SurfCore` and `Superagent` are fixed product
+     names; `surfchannel` is the 汐频道 panel's own label. */
+  const HEART = /^(SurfCore|Superagent|记忆卡片|记忆宫殿|人格|进化|我看到了|surfchannel)$/i
   /* The rows of `VIVY工具`, by accessible name — the panel label localises, so
-     both interface languages are named. Everything else that is not a resident
-     row is a `心核` member. `上下文洞察` stays a tool (a usage view), not a
-     character-facing product panel; `个人助手` and `技能与连接器` came in with the
-     upstream assistant/connectors bundles and belong with them.
+     both interface languages are named. `上下文洞察` stays a tool (a usage view),
+     not a character-facing product panel; `个人助手` and `技能与连接器` came in with
+     the upstream assistant/connectors bundles and belong with them.
 
      `MSP` (dsh-msp's network console) is here because it *is* a tool; it also
-     registers at `order: 40`, behind every other tool, and that is the case the
-     position rule in `sync` now also catches. On 2026-12-03 the two disagreed:
-     shutting `VIVY工具` left MSP standing alone under the header as if it were a
-     tool that had escaped the fold, and shutting `VIVY心核` then made that lone
-     row vanish while the tools beside it stayed open. Naming it fixes which group
-     owns it; the position rule fixes the block, so any later panel that sorts
-     past the tools joins them even when nobody remembered to name it here.
+     registers at `order: 40`, behind every other tool. On 2026-12-03 the row's
+     place and the allow-list disagreed: shutting `VIVY工具` left MSP standing
+     alone under the header as if it were a tool that had escaped the fold, and
+     shutting `VIVY心核` then made that lone row vanish while the tools beside it
+     stayed open. Naming it fixes which group owns it; the placement pass keeps
+     the block contiguous, so a declared row ordered anywhere still joins it.
 
      `小组件` used to be here. It was removed on 2026-11-29: the owner decided the
      widget board is not a DIVA built-in after all — it is going to land through
@@ -121,24 +130,24 @@
      standard. */
   const FOLLOWING = 4
 
-  const keyOf = (id) => `dsh.vivy.sidebar.${id}.v1`
-
-  const read = (id) => {
+  const read = (group) => {
     try {
-      return localStorage.getItem(keyOf(id)) === "collapsed" ? "collapsed" : "expanded"
+      return localStorage.getItem(group.key) === "collapsed" ? "collapsed" : "expanded"
     } catch {
       return "expanded"
     }
   }
 
-  const write = (id, value) => {
+  const write = (group, value) => {
     try {
-      localStorage.setItem(keyOf(id), value)
+      localStorage.setItem(group.key, value)
     } catch {
       /* A profile that refuses storage still gets working groups for the
          session; they just start open every time. */
     }
   }
+
+  const groupById = (id) => GROUPS.find((group) => group.id === id)
 
   /* The shell's own rows, in the order it renders them. Since DSH 0.2.2 every
      panel is a `panelEntry` wrapper — the row button plus its unpin button —
@@ -181,6 +190,28 @@
      as `更多` and must not be moved in front of a header by the stray-row pass. */
   const tailOf = (row) => TAIL.test(nameOf(row)) || moreOf(row)
 
+  /* A hosted third-party row gets the group declaration its plugin cannot write:
+     that plugin does not know the two groups exist. Keyed by the icon class the
+     row draws — `IM机器人` (dsh-im) is the one we host today, and its `order: 10`
+     says nothing about a group. The class is the key, not the label: the label
+     localises (`IM机器人` / `IM bots` / a Russian pack) and the class does not. If
+     the plugin renames its icon this table stops matching and the row falls back
+     to 心核 — a wrong group, never a broken block. */
+  const MARKS = [["dim-sidebarIcon", "tools"]]
+
+  /* Declares, does not place: where a row goes is the member list's order in
+     `sync`, which reads this declaration like any plugin's own. */
+  const announce = (rows) => {
+    for (const row of rows) {
+      for (const [mark, group] of MARKS) {
+        const glyph = row.querySelector(`svg.${mark}`)
+        if (glyph !== null && glyph.getAttribute("data-vivy-group") !== group) {
+          glyph.setAttribute("data-vivy-group", group)
+        }
+      }
+    }
+  }
+
   const membersOf = (rows, structural) => {
     const members = rows.filter((row) => !residentOf(row, structural))
     /* Nothing recognised as resident and no unpin control to read: the interface
@@ -191,10 +222,18 @@
     return members
   }
 
-  /* Declaration first, then the allow-list. The position rule is not applied
-     here: it runs in `sync` over the whole list, because it depends on where the
-     first tool landed rather than on any one row. */
-  const baseGroupOf = (row) => declaredOf(row) ?? (TOOL.test(nameOf(row)) ? "tools" : "core")
+  /* Declaration first, then a group's own allow-list. A row that is neither is
+     `null` — wild: it keeps the place the shell gave it, gets no header, and no
+     fold owns it. `VIVY心核` used to absorb everything unnamed; since 2026-12-11
+     both groups are opt-in, so a panel nobody claimed stays out of both. */
+  const baseGroupOf = (row) => {
+    const declared = declaredOf(row)
+    if (declared !== null) return declared
+    const name = nameOf(row)
+    if (TOOL.test(name)) return "tools"
+    if (HEART.test(name)) return "heart"
+    return null
+  }
 
   const SVG_NS = "http://www.w3.org/2000/svg"
 
@@ -279,13 +318,15 @@
 
   function toggle(event) {
     const id = event.currentTarget.dataset.divaHead
+    const group = groupById(id)
     if (railNow()) {
       popFocus = event.detail === 0
       popOpen = popOpen === id ? null : id
       sync()
       return
     }
-    write(id, read(id) === "collapsed" ? "expanded" : "collapsed")
+    if (group === undefined) return
+    write(group, read(group) === "collapsed" ? "expanded" : "collapsed")
     sync()
   }
 
@@ -438,27 +479,30 @@
     }
 
     const rows = rowsOf(nav)
+    /* The declaration a hosted third-party row cannot write for itself. */
+    announce(rows)
     /* The unpin controls are the structural signal; without at least one on the
        nav the "no unpin" test says nothing (see `unpinOf`). */
     const structural = nav.querySelector('[class*="panelUnpin"]') !== null
     const members = membersOf(rows, structural)
     const buckets = new Map(GROUPS.map((group) => [group.id, []]))
-    /* A group has to be one contiguous block: the stylesheet shuts a group
-       through `[data-diva-tools="collapsed"] > [data-diva-group="tools"]`, so a
-       row filed in the other group but rendered inside the block is hidden with a
-       fold that does not own it, and left standing alone when its own group
-       shuts. Membership can only mis-file a row — the row's place is by the
-       plugin's `order`, not by name — so the block wins over the per-row answer:
-       from the first tools member down, everything is a tool. With no tools
-       member at all there is no boundary, and every member is 心核. */
-    const base = members.map(baseGroupOf)
-    const boundary = base.indexOf("tools")
-    members.forEach((row, index) => {
-      buckets.get(boundary !== -1 && index >= boundary ? "tools" : base[index]).push(row)
-    })
+    /* One answer per row — its declaration, then that group's allow-list — and
+       never where the shell happened to put it. A row with no answer stays wild:
+       no bucket, so the order below never touches it. The blocks are made by that
+       order, so a row whose `order` disagrees with its group is *moved* into the
+       group that owns it rather than re-filed into the block it renders beside. */
+    const filed = new Set()
+    for (const row of members) {
+      const id = baseGroupOf(row)
+      if (id === null) continue
+      buckets.get(id).push(row)
+      filed.add(row)
+    }
 
-    if (members.length === 0) {
-      // Every panel is unpinned, or only the resident ones are: nothing to group.
+    if (filed.size === 0) {
+      /* Nothing is claimed: every panel is unpinned, only residents are left, or
+         every remaining row is wild. Either way there is nothing to group, and a
+         header with no member would open onto nothing. */
       popOpen = null
       dropPop()
       for (const head of heads) head.remove()
@@ -471,10 +515,11 @@
       return
     }
 
-    /* One header per non-empty group, each before that group's first member. A
-       group with no member in this install — its plugin removed, its panel
-       unpinned — takes its header with it, or it would open onto nothing. */
+    /* One header per non-empty group. A group with no member in this install —
+       its plugin removed, its panel unpinned — takes its header with it, or it
+       would open onto nothing. */
     const built = []
+    const headOf = new Map()
     for (const group of GROUPS) {
       const own = buckets.get(group.id)
       if (own.length === 0) {
@@ -483,26 +528,48 @@
         continue
       }
       const head = ensureHead(group)
-      /* The header sits *before* the first member, so the test is its next
-         sibling. Testing previousSibling would never match, and re-inserting a
-         node that is already in place still queues remove+insert records: the
-         nav observer would re-enter on its own edit and the page would never
-         yield. */
-      if (head.nextSibling !== own[0] || head.parentElement !== nav) nav.insertBefore(head, own[0])
+      headOf.set(group.id, head)
       built.push([group, head])
     }
 
-    /* A resident row the shell filed behind the first header comes back in front
-       of it so the groups never split two rows that belong together. Walking
+    /* The member list in the order it should read: each group's header, then that
+       group's rows, group by group. The walk starts at the claimed row that
+       already sits highest, so the list keeps its place in the column and the
+       resident and wild rows above it stay above it; every later node moves only
+       when it is not already what comes next. An install whose plugin `order`s
+       agree with its groups therefore costs no mutation at all, and a claimed
+       panel that registers late — or with an order from the other group's range —
+       is pulled into its own block. A row nobody claimed is not in the sequence,
+       so it is never moved and never folded.
+       Re-inserting a node that is already in place still queues remove+insert
+       records: the nav observer would re-enter on its own edit and the page would
+       never yield, which is why both tests below read `nextSibling`. */
+    const sequence = []
+    for (const group of GROUPS) {
+      const own = buckets.get(group.id)
+      if (own.length === 0) continue
+      sequence.push(headOf.get(group.id), ...own)
+    }
+    const top = members.find((row) => filed.has(row))
+    if (sequence[0].nextSibling !== top || sequence[0].parentElement !== nav) nav.insertBefore(sequence[0], top)
+    let prev = sequence[0]
+    for (let index = 1; index < sequence.length; index += 1) {
+      const node = sequence[index]
+      if (prev.nextSibling !== node) nav.insertBefore(node, prev.nextSibling)
+      prev = node
+    }
+
+    /* A resident row the shell filed behind the groups comes back in front of
+       them so the blocks never split two rows that belong together. Walking
        `rows` in document order keeps the residents' own relative order. */
-    const first = built[0][1]
+    const first = sequence[0]
     for (const row of rows) {
       if (!residentOf(row, structural) || tailOf(row)) continue
       if (!follows(row, first)) continue
       nav.insertBefore(row, first)
     }
 
-    /* Only marking: the members stay where the shell put them. */
+    /* Only marking: the order above already put every member in its block. */
     const memberOf = new Map()
     for (const group of GROUPS) for (const row of buckets.get(group.id)) memberOf.set(row, group.id)
     for (const row of rows) {
@@ -525,7 +592,7 @@
 
     let open = null
     for (const [group, head] of built) {
-      const state = read(group.id)
+      const state = read(group)
       put(nav, group.state, state)
       const active = buckets.get(group.id).some((row) => rowButtonOf(row)?.getAttribute("aria-current") === "page")
       if (active) put(head, "data-diva-active", "true")

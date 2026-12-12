@@ -233,8 +233,8 @@ check('every live rule reached the sheet', sheet.missing.length === 0, sheet.mis
    and which rows end up in each group moves with what is installed and pinned,
    so every count below is read off the page. The run starts from a known state
    rather than from whatever a previous session left in storage. */
-const GROUP_KEYS = { core: 'dsh.vivy.sidebar.core.v1', tools: 'dsh.vivy.sidebar.tools.v1' }
-const GROUP_IDS = ['core', 'tools']
+const GROUP_KEYS = { heart: 'dsh.vivy.sidebar.core.v1', tools: 'dsh.vivy.sidebar.tools.v1' }
+const GROUP_IDS = ['heart', 'tools']
 const groupProbe = () => page.evaluate((keys) => {
   const nav = document.querySelector('nav[class*="panelList"]')
   /* Since DSH 0.2.2 a panel is a `panelEntry` wrapper holding the row button
@@ -271,7 +271,7 @@ const groupProbe = () => page.evaluate((keys) => {
       expanded: head?.getAttribute('aria-expanded') ?? null,
       headDisplay: head === null ? null : getComputedStyle(head).display,
       rail: nav?.dataset.divaRail ?? null,
-      state: nav?.dataset[id === 'core' ? 'divaCore' : 'divaTools'] ?? null,
+      state: nav?.dataset[id === 'heart' ? 'divaHeart' : 'divaTools'] ?? null,
       members: members.length,
       memberLabels: members.map(name),
       memberShown: members.every(shown),
@@ -282,10 +282,10 @@ const groupProbe = () => page.evaluate((keys) => {
       membersOnOwnSide: head === null || nav === null || (() => {
         const at = (el) => [...nav.children].indexOf(el)
         const own = at(head)
-        const otherId = id === 'core' ? 'tools' : 'core'
+        const otherId = id === 'heart' ? 'tools' : 'heart'
         const otherHead = heads.find((candidate) => candidate.dataset.divaHead === otherId) ?? null
         const other = otherHead === null ? Infinity : at(otherHead)
-        return members.every((member) => at(member) > own && at(member) < (id === 'core' ? other : Infinity))
+        return members.every((member) => at(member) > own && at(member) < (id === 'heart' ? other : Infinity))
       })(),
       headAboveMembers: head !== null && members.length > 0 && head.nextElementSibling === members[0],
       headHeight: headBox === null ? null : Math.round(headBox.height),
@@ -390,16 +390,19 @@ const groupReset = async (id, value) => {
 }
 for (const id of GROUP_IDS) await groupReset(id, 'expanded')
 const start = await groupProbe()
-const [coreOpen, toolsOpen] = start.groups
-check('groups: one header each, reading the product names', start.heads === 2 && coreOpen.headCount === 1 && toolsOpen.headCount === 1 && coreOpen.label === 'VIVY心核' && toolsOpen.label === 'VIVY工具', `${start.heads} header(s) labelled ${coreOpen.label} / ${toolsOpen.label}`)
-check('groups: each header sits directly above its members', coreOpen.headAboveMembers && toolsOpen.headAboveMembers && coreOpen.expanded === 'true' && toolsOpen.expanded === 'true' && coreOpen.state === 'expanded' && toolsOpen.state === 'expanded', `core ${coreOpen.headAboveMembers}/${coreOpen.state}, tools ${toolsOpen.headAboveMembers}/${toolsOpen.state}`)
+const [heartOpen, toolsOpen] = start.groups
+check('groups: one header each, reading the product names', start.heads === 2 && heartOpen.headCount === 1 && toolsOpen.headCount === 1 && heartOpen.label === 'VIVY心核' && toolsOpen.label === 'VIVY工具', `${start.heads} header(s) labelled ${heartOpen.label} / ${toolsOpen.label}`)
+check('groups: each header sits directly above its members', heartOpen.headAboveMembers && toolsOpen.headAboveMembers && heartOpen.expanded === 'true' && toolsOpen.expanded === 'true' && heartOpen.state === 'expanded' && toolsOpen.state === 'expanded', `heart ${heartOpen.headAboveMembers}/${heartOpen.state}, tools ${toolsOpen.headAboveMembers}/${toolsOpen.state}`)
 check('groups: 工具 holds the tool panels', toolsOpen.members > 0 && toolsOpen.memberLabels.every((label) => /上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors|MSP/i.test(label)), `${toolsOpen.members} member(s): ${toolsOpen.memberLabels.join(', ')}`)
-check('groups: membership is the panel list minus the resident rows', coreOpen.members > 0 && coreOpen.members === start.rows - start.resident - toolsOpen.members && start.residentMarked === 0, `${coreOpen.members} core + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
-check('groups: 心核 keeps every panel that is not a tool', coreOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors|MSP/i.test(label)), coreOpen.memberLabels.join(', '))
+/* Since 2026-12-11 both groups are opt-in: a row that neither declares a group
+   nor appears in its allow-list is wild, so the two totals no longer add up to
+   "every row that is not resident" — they are a lower bound. */
+check('groups: every grouped row is a member of one of the two', heartOpen.members > 0 && toolsOpen.members > 0 && heartOpen.members + toolsOpen.members <= start.rows - start.resident && start.residentMarked === 0, `${heartOpen.members} heart + ${toolsOpen.members} tools of ${start.rows} rows, ${start.residentMarked} resident marked`)
+check('groups: 心核 carries only the panels it lists', heartOpen.memberLabels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors|MSP/i.test(label)), heartOpen.memberLabels.join(', '))
 /* A member that sorts behind the other group's block looks like it belongs to
    that group and outlives its fold; the header and the row then disagree, which
    is how MSP ended up standing alone under a shut `VIVY工具`. */
-check('groups: every member renders inside its own group block', coreOpen.membersOnOwnSide && toolsOpen.membersOnOwnSide, `core ${coreOpen.membersOnOwnSide}, tools ${toolsOpen.membersOnOwnSide}`)
+check('groups: every member renders inside its own group block', heartOpen.membersOnOwnSide && toolsOpen.membersOnOwnSide, `heart ${heartOpen.membersOnOwnSide}, tools ${toolsOpen.membersOnOwnSide}`)
 check('groups: the resident rows are the ones expected', start.residentLabels.length >= 2 && start.residentLabels.every((label) => /插件|plugins|自动化|automation|日常|更多|more/i.test(label)), start.residentLabels.join(', '))
 /* 自动化任务 shares its registration order with two of the members and renders
    after them; the groups must not be allowed to land between it and 插件. */
@@ -409,7 +412,7 @@ check('groups: the resident rows are the ones expected', start.residentLabels.le
    residents are above the groups" — it is that no resident is left stranded
    *between* them. */
 check('groups: no resident row is stranded between the groups', start.residentsUnsplit, `${start.residentLabels.join(', ')}, unsplit ${start.residentsUnsplit}`)
-for (const [id, group] of [['core', coreOpen], ['tools', toolsOpen]]) {
+for (const [id, group] of [['heart', heartOpen], ['tools', toolsOpen]]) {
   check(`${id}: the header is a panel row, not a caption`, group.headHeight === group.rowHeight && group.headHeight >= 32 && group.headPadLeft === group.rowPadLeft && group.headPadTop === group.rowPadTop, `${group.headHeight}px vs ${group.rowHeight}px row, pad ${group.headPadTop}/${group.headPadLeft} vs ${group.rowPadTop}/${group.rowPadLeft}`)
   check(`${id}: the header reads glyph, caption, disclosure — right —`, group.headChildren?.length === 3 && /heart|tools-glyph/.test(group.headChildren[0]) && /label/.test(group.headChildren[1]) && /chevron/.test(group.headChildren[2]) && group.labelBetween === true, (group.headChildren ?? []).join(' / '))
   /* The header is a peer of the rows around it, so its mark has to start where
@@ -427,18 +430,18 @@ for (const [id, group] of [['core', coreOpen], ['tools', toolsOpen]]) {
 }
 await page.screenshot({ path: `${OUT}/groups-open.png`, fullPage: true })
 
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(300)
-const coreShut = await groupProbe()
-const [coreShutGroup, toolsAfterCore] = coreShut.groups
-check('core: shutting it hides its members and says so', coreShutGroup.expanded === 'false' && coreShutGroup.memberDisplay === 'none' && coreShut.stored.core === 'collapsed', `aria-expanded ${coreShutGroup.expanded} / display ${coreShutGroup.memberDisplay} / stored ${coreShut.stored.core}`)
-check('core: the tools stay open when the core shuts', toolsAfterCore.expanded === 'true' && toolsAfterCore.memberShown && coreShut.residentShown, `tools ${toolsAfterCore.expanded} / members shown ${toolsAfterCore.memberShown}`)
-await page.screenshot({ path: `${OUT}/core-shut.png`, fullPage: true })
+const heartShut = await groupProbe()
+const [heartShutGroup, toolsAfterHeart] = heartShut.groups
+check('heart: shutting it hides its members and says so', heartShutGroup.expanded === 'false' && heartShutGroup.memberDisplay === 'none' && heartShut.stored.heart === 'collapsed', `aria-expanded ${heartShutGroup.expanded} / display ${heartShutGroup.memberDisplay} / stored ${heartShut.stored.heart}`)
+check('core: the tools stay open when the core shuts', toolsAfterHeart.expanded === 'true' && toolsAfterHeart.memberShown && heartShut.residentShown, `tools ${toolsAfterHeart.expanded} / members shown ${toolsAfterHeart.memberShown}`)
+await page.screenshot({ path: `${OUT}/heart-shut.png`, fullPage: true })
 
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(300)
-const coreBack = await groupProbe()
-check('core: opening it again brings the members back', coreBack.groups[0].expanded === 'true' && coreBack.groups[0].memberDisplay !== 'none' && coreBack.stored.core === 'expanded', `aria-expanded ${coreBack.groups[0].expanded} / display ${coreBack.groups[0].memberDisplay} / stored ${coreBack.stored.core}`)
+const heartBack = await groupProbe()
+check('heart: opening it again brings the members back', heartBack.groups[0].expanded === 'true' && heartBack.groups[0].memberDisplay !== 'none' && heartBack.stored.heart === 'expanded', `aria-expanded ${heartBack.groups[0].expanded} / display ${heartBack.groups[0].memberDisplay} / stored ${heartBack.stored.heart}`)
 
 await page.locator('[data-diva-head="tools"]').click()
 await page.waitForTimeout(300)
@@ -471,17 +474,17 @@ await page.screenshot({ path: `${OUT}/03-diva-rail.png`, fullPage: true })
    the panel actually opens — the assertion is the panel, not the card. */
 const railPopBefore = await page.evaluate(() => document.getElementById('diva-group-pop'))
 check('rail: no card is on screen until a folder is opened', railPopBefore === null, String(railPopBefore))
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(400)
-const corePop = await popProbe()
-check('rail: opening 心核 shows its members beside the column', corePop !== null && corePop.labels.length === railGroups.groups[0].members && corePop.labels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), corePop === null ? 'no card' : `${corePop.labels.length} item(s): ${corePop.labels.join(', ')}`)
+const heartPop = await popProbe()
+check('rail: opening 心核 shows its members beside the column', heartPop !== null && heartPop.labels.length === railGroups.groups[0].members && heartPop.labels.every((label) => !/上下文洞察|context insights|个人助手|assistant|技能与连接器|connectors/i.test(label)), heartPop === null ? 'no card' : `${heartPop.labels.length} item(s): ${heartPop.labels.join(', ')}`)
 /* The card is anchored to the folder's own right edge plus a gap, so "beside the
    rail" is a relationship between two measured boxes, not a remembered pixel:
    it starts after the folder ends, and it stays inside the window. */
-check('rail: the card sits to the right of the rail and inside the window', corePop !== null && corePop.left >= corePop.anchorRight && corePop.right <= corePop.viewport + 1 && corePop.top >= 0 && corePop.bottom <= corePop.viewportHeight + 1, corePop === null ? 'no card' : `left ${corePop.left} vs folder right ${corePop.anchorRight}, right ${corePop.right} of ${corePop.viewport}, top ${corePop.top}, bottom ${corePop.bottom} of ${corePop.viewportHeight}`)
-check('rail: the card is a shell surface under the shell\'s menus', corePop !== null && corePop.zIndex > 0 && corePop.zIndex < 1100 && corePop.position === 'fixed' && corePop.heading === 'VIVY心核', corePop === null ? 'no card' : `${corePop.position}, z ${corePop.zIndex}, heading ${corePop.heading}`)
-check('rail: an open folder says so', railGroups.groups[0].expanded !== null && (await page.evaluate(() => document.querySelector('[data-diva-head="core"]').getAttribute('aria-expanded'))) === 'true', 'aria-expanded is not true')
-await page.screenshot({ path: `${OUT}/05-rail-core-card.png`, fullPage: true })
+check('rail: the card sits to the right of the rail and inside the window', heartPop !== null && heartPop.left >= heartPop.anchorRight && heartPop.right <= heartPop.viewport + 1 && heartPop.top >= 0 && heartPop.bottom <= heartPop.viewportHeight + 1, heartPop === null ? 'no card' : `left ${heartPop.left} vs folder right ${heartPop.anchorRight}, right ${heartPop.right} of ${heartPop.viewport}, top ${heartPop.top}, bottom ${heartPop.bottom} of ${heartPop.viewportHeight}`)
+check('rail: the card is a shell surface under the shell\'s menus', heartPop !== null && heartPop.zIndex > 0 && heartPop.zIndex < 1100 && heartPop.position === 'fixed' && heartPop.heading === 'VIVY心核', heartPop === null ? 'no card' : `${heartPop.position}, z ${heartPop.zIndex}, heading ${heartPop.heading}`)
+check('rail: an open folder says so', railGroups.groups[0].expanded !== null && (await page.evaluate(() => document.querySelector('[data-diva-head="heart"]').getAttribute('aria-expanded'))) === 'true', 'aria-expanded is not true')
+await page.screenshot({ path: `${OUT}/05-rail-heart-card.png`, fullPage: true })
 
 await page.locator('[data-diva-head="tools"]').click()
 await page.waitForTimeout(400)
@@ -494,17 +497,17 @@ await page.screenshot({ path: `${OUT}/06-rail-tools-card.png`, fullPage: true })
 await page.keyboard.press('Escape')
 await page.waitForTimeout(250)
 check('rail: Escape closes the card and returns focus to its folder', (await popProbe()) === null && (await page.evaluate(() => document.activeElement?.dataset.divaHead ?? null)) === 'tools', 'Escape did not close and focus the folder')
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(300)
 await page.mouse.click(700, 400)
 await page.waitForTimeout(250)
 check('rail: a click outside closes the card', (await popProbe()) === null, 'the card survived an outside click')
-check('rail: the folder\'s stored wide state is untouched by the card', (await page.evaluate((keys) => [localStorage.getItem(keys.core), localStorage.getItem(keys.tools)], GROUP_KEYS)).every((value) => value === 'expanded' || value === null), 'opening a rail card wrote a group preference')
+check('rail: the folder\'s stored wide state is untouched by the card', (await page.evaluate((keys) => [localStorage.getItem(keys.heart), localStorage.getItem(keys.tools)], GROUP_KEYS)).every((value) => value === 'expanded' || value === null), 'opening a rail card wrote a group preference')
 
 /* A member picked from the card is the shell's own click: the panel opens and
    the card steps aside. */
 const pickLabel = railGroups.groups[0].memberLabels[0]
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(350)
 await page.locator('.diva-core-pop-item').first().click()
 await page.waitForTimeout(900)
@@ -1047,7 +1050,7 @@ await chromeAt(null)
 /* The choice is a preference, so it has to outlive the session that made it. A
    reload goes back to whatever the running process serves, so this can only be
    measured when that is already this revision of the script. */
-await page.locator('[data-diva-head="core"]').click()
+await page.locator('[data-diva-head="heart"]').click()
 await page.waitForTimeout(300)
 const beforeReload = await groupProbe()
 await page.reload({ waitUntil: 'domcontentloaded' })
@@ -1057,12 +1060,12 @@ const servedScriptFresh = servedJs === injectedJs
 check(
   'groups: the shut group comes back shut after a reload',
   servedScriptFresh
-    ? beforeReload.stored.core === 'collapsed' && afterReload.heads === 2
+    ? beforeReload.stored.heart === 'collapsed' && afterReload.heads === 2
       && afterReload.groups[0].expanded === 'false' && afterReload.groups[0].memberDisplay === 'none'
       && afterReload.groups[1].expanded === 'true'
     : true,
   servedScriptFresh
-    ? `${beforeReload.stored.core} -> ${afterReload.groups[0].state}, ${afterReload.heads} headers, members ${afterReload.groups[0].memberDisplay}, tools ${afterReload.groups[1].expanded}`
+    ? `${beforeReload.stored.heart} -> ${afterReload.groups[0].state}, ${afterReload.heads} headers, members ${afterReload.groups[0].memberDisplay}, tools ${afterReload.groups[1].expanded}`
     : 'skipped: the running process serves an older script — restart it and run again',
 )
 for (const id of GROUP_IDS) await groupReset(id, 'expanded')
@@ -1071,7 +1074,7 @@ check('no page errors', pageErrors.length === 0, pageErrors.join(' | '))
 
 if (managerBefore !== null) await skinManager('PUT', managerBefore)
 
-writeFileSync(`${OUT}/assertions.json`, `${JSON.stringify({ results, managerBefore, divaSheet, divaChrome, vivyChrome, staleCheck, servedCssFresh: servedCss === injectedCss, servedScriptFresh, native, bare, light, start, coreShut, coreBack, toolsShut, toolsBack, railGroups, afterReload, collapsed, dark, titleCases, sheet, pageErrors }, null, 2)}\n`)
+writeFileSync(`${OUT}/assertions.json`, `${JSON.stringify({ results, managerBefore, divaSheet, divaChrome, vivyChrome, staleCheck, servedCssFresh: servedCss === injectedCss, servedScriptFresh, native, bare, light, start, heartShut, heartBack, toolsShut, toolsBack, railGroups, afterReload, collapsed, dark, titleCases, sheet, pageErrors }, null, 2)}\n`)
 await browser.close()
 
 const failed = results.filter((entry) => !entry.ok)
