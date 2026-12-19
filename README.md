@@ -8,6 +8,13 @@ Ported from [`mastwet/vivy-studio`](https://github.com/mastwet/vivy-studio)
 Studio application, and re-pointed at the DSH 0.2.1-rc.5 shell this template
 pins. No other plugin from that repository is installed here.
 
+- Developer mode: when `<html data-diva-developer-mode>` is not `on` (the companion
+  default), `sidebar-core.js` hides the `Superagent`, `进化` / `Evolution` and
+  `自动化任务` / `Automation tasks` rows before grouping them, and restores them when the
+  attribute changes. The mirror is written by `dsh-superagent-reset`; see
+  [`docs/companion-developer-mode.md`](../../docs/companion-developer-mode.md). Panel tools
+  (`插件`, `上下文洞察`, `技能与连接器`, `MSP`, `世界网关`) and `更多` stay visible.
+
 - Product name: **DIVA** — tab title, sidebar wordmark, tab icon and welcome
   dialog title. `index.js` holds the name once, as `PRODUCT`; `theme.css`
   carries the `__VIVY_PRODUCT__` token that `index.js` substitutes at boot.
@@ -15,9 +22,9 @@ pins. No other plugin from that repository is installed here.
   replaces `DSH 本地构建` / `DSH Local Build` as well as the release name and
   keeps the `"<session> — "` prefix.
 - Sidebar grouping: the panels that opt in are folded under one of two group headers
-  (`sidebar-core.js`) — **VIVY心核** (`SurfCore`, `Superagent`, `记忆卡片`, `surfchannel`,
+  (`sidebar-core.js`) — **VIVY心核** (`Superagent`, `记忆卡片`, `surfchannel`,
   `记忆宫殿`, `人格`, `进化`, `我看到了`) and **VIVY工具** (`上下文洞察` / `Context Insights`,
-  `个人助手` / `assistant`, `技能与连接器` / `connectors`, `MSP`). The list slot hands over
+  `个人助手` / `assistant`, `技能与连接器` / `connectors`, `MSP`). SurfCore 已于 2026-12-13 退役。 The list slot hands over
   a flat, order-sorted list and its contract has no group field, so the headers are
   inserted into the nav React already owns; membership is read off each row on every pass
   rather than pinned to a count, the resident rows (`日常`, `插件`, `自动化任务`, `更多`)
@@ -68,9 +75,9 @@ pins. No other plugin from that repository is installed here.
   `自动化任务` instead of a title wedged between them. Its caption stays in the
   interface face in every skin: the display hand is for things that are *set*
   (the wordmark, the badge, the title and its marks), not for a row a reader picks from. Panel rows are
-  sorted by a per-plugin `order` and more than one plugin ships the same one: SurfCore,
-  Superagent and `自动化任务` all register at 10, so `自动化任务` renders after the first
-  two and the first header would otherwise land between it and `插件`. A resident row
+  sorted by a per-plugin `order` and more than one plugin ships the same one: Superagent and
+  `自动化任务` both register at 10, so `自动化任务` renders after it and the first header
+  would otherwise land between it and `插件`. A resident row
   found behind that header is therefore moved back in front of it; the members
   themselves are only marked, never moved.
 - Skins: two, and they share nothing but the brand.

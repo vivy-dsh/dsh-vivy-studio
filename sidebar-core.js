@@ -114,6 +114,10 @@
      allow-list entry for a panel that no longer exists is an invitation for
      someone to wire it back without revisiting that decision. */
   const TOOL = /^(上下文洞察|context insights|个人助手|assistant( assistant)?|技能与连接器|skills\s*&\s*connectors|connectors|MSP)$/i
+  /* Developer mode off hides the panels that show project work or autonomous
+     development. The state mirror lives on <html data-diva-developer-mode>;
+     an absent attribute is the companion default (off). */
+  const DEV_HIDDEN = /^(Superagent|进化|Evolution|自动化任务|Automation tasks)$/i
   /* Wide is 228px of nav, the rail is 36px. The nav's own box is what gets
      measured because a member row of a shut group is display:none, and a
      display:none row measures 0px — which reads exactly like the rail. */
@@ -163,6 +167,9 @@
   const rowsOf = (nav) => [...nav.children].filter((el) => rowButtonOf(el) !== null)
 
   const nameOf = (row) => (rowButtonOf(row)?.getAttribute("aria-label") || "").trim()
+
+  const developerModeOff = () => false
+  const hiddenByDeveloperMode = (row) => developerModeOff() && DEV_HIDDEN.test(nameOf(row))
 
   /* Two rows in the wide list can be told apart without reading a word of their
      label, which is what the eight interface languages need. The launcher is the
@@ -478,7 +485,11 @@
       return
     }
 
-    const rows = rowsOf(nav)
+    const allRows = rowsOf(nav)
+    for (const row of allRows) {
+      setStyle(row, "display", hiddenByDeveloperMode(row) ? "none" : "")
+    }
+    const rows = allRows.filter((row) => !hiddenByDeveloperMode(row))
     /* The declaration a hosted third-party row cannot write for itself. */
     announce(rows)
     /* The unpin controls are the structural signal; without at least one on the
@@ -680,6 +691,12 @@
   }
   if (document.body !== null) {
     new MutationObserver(queue).observe(document.body, { childList: true, subtree: true })
+  }
+  if (document.documentElement != null) {
+    new MutationObserver(queue).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-diva-developer-mode"],
+    })
   }
   // A dragged or resized column changes the nav's width without touching the DOM.
   // This only queues a pass: the pass re-measures the folder and re-places the

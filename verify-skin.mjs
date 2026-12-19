@@ -88,6 +88,13 @@ for (const label of ['关闭', 'Close', '继续', 'Continue']) {
 }
 await page.waitForTimeout(600)
 
+/* This script measures the full skin, including the developer panels; keep the
+   browser mirror on after the initial developer-mode status read so
+   sidebar-core does not hide Superagent / 进化 / 自动化任务. The browser mirror is
+   local; the Host state is not changed. */
+await page.evaluate(() => { document.documentElement.dataset.divaDeveloperMode = 'on' })
+await page.waitForTimeout(400)
+
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail })
